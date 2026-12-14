@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "schema:generate": "tsx scripts/generate-schema.ts",
     "schema:check": "tsx scripts/generate-schema.ts --check",
-    "test": "node --import tsx --test \"tests/*.test.ts\"",
+    "demo": "tsx src/cli.ts demo",
+    "test": "node --import tsx --test tests/config.test.ts tests/contracts.test.ts tests/html-reporter.test.ts tests/secrets-check.test.ts",
+    "test:smoke": "node --import tsx --test \"tests/lab-offline.test.ts\"",
     "secrets:check": "tsx scripts/secrets-check.ts",
     "gate": "tsx scripts/gate.ts"
   },

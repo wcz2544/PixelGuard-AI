@@ -2,8 +2,8 @@
 
 | 里程碑 | 状态 | 交付范围 |
 | --- | --- | --- |
-| M1 | 待 Antigravity 终审 | 工程基础、治理文档、数据契约、JSON Schema 与防泄密门禁 |
-| M2 | 未开始 | 本地零依赖故障注入靶场、Playwright 自动化、ReplayJudge、JSON 存储和基础静态 HTML 看板，完成离线 `demo` 闭环，形成首个安全回退点 `v0.2.0` |
+| M1 | 已完成 · 本地 `v0.1.0` | 工程基础、治理文档、数据契约、JSON Schema 与防泄密门禁 |
+| M2 | 待 Antigravity 验收 | 本地故障注入靶场、Playwright 自动化、ReplayJudge、JSON 存储和离线 HTML 报告，审查通过后由 Antigravity 安排归档 |
 | M3 | 未开始 | 百炼 `qwen3-vl-plus`、Midscene 视觉定位、QwenJudge 五维裁判、合规登录态复用和美图 `MT-01` 至 `MT-03` 接入，里程碑版本为 `v0.3.0` |
 | M4 | 未开始 | HTML 看板增加 SVG 五维雷达图、原图与生成图对比、一键复制标准 Bug 单及可选 Midscene 回放链接，完成中文、空格和括号路径的报告迁移验收并开源发布 `v1.0.0` |
 
@@ -19,7 +19,7 @@
 
 | 注入参数 | 行为与验收预期 |
 | --- | --- |
-| `?fault=layout_shift` | 按钮换文案并移位，验证视觉定位自愈 |
+| `?fault=layout_shift` | 按钮换文案并移位，验证 Playwright 角色与名称定位恢复 |
 | `?fault=bad_anatomy` | 返回预置结构异常坏图，验证五维裁判识别为 `BAD` |
 | `?fault=timeout` | 3 秒模拟生成超时，记录 `TIMEOUT`，裁判 `SKIPPED`，不计入画质坏例 |
 | `?fault=prompt_block` | 模拟内容合规拦截，记录 `BLOCKED`，裁判 `SKIPPED`，不计入画质坏例 |
@@ -37,6 +37,8 @@ M2 验收四类注入可重复触发及离线裁判回放。M3 验收 Midscene �
 
 2026-12-14 在 `D:\AA_Mine\Project_Open\PixelGuard-AI` 的 `feat/m1-foundation` 分支验收，环境为 Windows PowerShell、Node.js 24.15.0 和 npm 11.12.1。
 
+用户与 Antigravity 已批准 M1。本地 `main` 和附注标签 `v0.1.0` 均指向 M1 验收提交 `6a21ff9`。
+
 | 检查 | 结果 |
 | --- | --- |
 | `npm.cmd run schema:generate` | 已生成 `schemas/runs.schema.json` |
@@ -44,3 +46,19 @@ M2 验收四类注入可重复触发及离线裁判回放。M3 验收 Midscene �
 | `npm.cmd run gate` | `typecheck`、`schema:check`、`test`、`secrets:check` 全部通过，14 项单测通过，其中 4 项为防泄密测试 |
 
 防泄密 CLI 回归测试在含中文、空格和全角括号的临时仓库中运行，覆盖门禁源码和测试文件同时暂存时的自检，以及索引与工作树内容不同时的独立扫描。
+
+## M2 执行与回归记录
+
+`feat/m2-lab` 的 `demo` 只使用本地 HTTP 靶场和 Chromium。从浏览器展示的结果图捕获 PNG，回放裁判按文件内容匹配固定样本。报告内嵌脱敏后的批次数据，图片引用使用批次内相对路径。
+
+| 用例 | 场景 | 执行状态 | 裁判状态 | 画质结论 | 定位回退 | 连续回归 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `LAB-01` | 正常 | `SUCCESS` | `SUCCESS` | `PASS` | 否 | 3/3 |
+| `LAB-02` | 布局漂移 | `SUCCESS` | `SUCCESS` | `PASS` | 是 | 3/3 |
+| `LAB-03` | 结构异常 | `SUCCESS` | `SUCCESS` | `BAD` | 否 | 3/3 |
+| `LAB-04` | 生成超时 | `TIMEOUT` | `SKIPPED` | `UNJUDGED` | 否 | 3/3 |
+| `LAB-05` | 内容拦截 | `BLOCKED` | `SKIPPED` | `UNJUDGED` | 否 | 3/3 |
+
+- 三轮共 15 次完整回归通过。每轮 5 条用例，生成成功 3 条，成功裁判 3 条，画质坏例 1 条，通过 2 条，待复核 0 条。执行成功率为 60%，画质坏例率为 33.3%（1/3）。
+- 三轮均在含中文、空格和全角括号的临时路径使用 `file://` 打开报告。每轮 8 张图完整解码，模拟裁判徽章和 4 个筛选均通过，观测到的 HTTP/HTTPS 请求为 0。每轮结束后，靶场端口连接均被拒绝，临时输出由测试清理。
+- TypeScript 类型检查、JSON Schema 漂移检查、17 项快速单测、浏览器冒烟测试和防泄密检查均通过。正式 demo 输出保存在本地忽略目录 `runs/<batchId>/`。
