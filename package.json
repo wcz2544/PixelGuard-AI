@@ -1,0 +1,27 @@
+{
+  "name": "pixelguard-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": "^24.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "schema:generate": "tsx scripts/generate-schema.ts",
+    "schema:check": "tsx scripts/generate-schema.ts --check",
+    "test": "node --import tsx --test \"tests/*.test.ts\"",
+    "secrets:check": "tsx scripts/secrets-check.ts",
+    "gate": "tsx scripts/gate.ts"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}
