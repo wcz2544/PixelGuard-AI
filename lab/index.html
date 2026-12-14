@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PixelGuard AI 商品图工作台</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, "Microsoft YaHei", sans-serif; color: #172739; background: #edf2f6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { padding: 30px max(6vw, 24px); background: #142b40; color: #f7fafc; }
+    header p { margin: 0 0 7px; color: #a6e5d4; font-size: 14px; font-weight: 700; }
+    h1 { margin: 0; font-size: clamp(26px, 4vw, 38px); }
+    h2 { margin: 0 0 18px; font-size: 19px; }
+    main { max-width: 1120px; margin: 30px auto; padding: 0 24px; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
+    .panel { padding: 24px; border: 1px solid #d4dfe6; border-radius: 16px; background: white; }
+    label { display: block; margin-bottom: 9px; font-size: 14px; font-weight: 700; }
+    input, textarea, button { font: inherit; }
+    input { width: 100%; font-size: 14px; }
+    input::file-selector-button { margin-right: 9px; padding: 8px 10px; border: 0; border-radius: 6px; background: #e5eff2; color: #173747; cursor: pointer; }
+    textarea { width: 100%; min-height: 104px; resize: vertical; padding: 12px; border: 1px solid #b8c9d4; border-radius: 8px; color: inherit; }
+    button { padding: 11px 19px; border: 0; border-radius: 8px; background: #136759; color: white; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: default; }
+    #generate-btn { margin-top: 12px; width: 100%; }
+    #alt-create-btn { border-radius: 24px; background: #614397; }
+    .output-heading { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .output-heading h2 { margin: 0; }
+    .preview, #result-area { display: grid; place-items: center; background: #f1f5f8; border: 1px solid #dce5eb; border-radius: 10px; overflow: hidden; color: #506578; }
+    .preview { min-height: 110px; margin: 13px 0 22px; }
+    .preview img { width: 150px; }
+    #result-area { min-height: 320px; text-align: center; }
+    #result-image { width: 100%; max-width: 512px; }
+    img { display: block; height: auto; }
+    #status-banner, #block-banner { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+    #status-banner { background: #e7f1f7; color: #234a66; }
+    #status-banner[data-status="success"] { color: #12533f; background: #daf2e8; }
+    #block-banner { color: #821c38; background: #fce6ec; }
+    [hidden] { display: none !important; }
+    @media (max-width: 740px) { .workspace { grid-template-columns: 1fr; } #result-area { min-height: 240px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <p>PixelGuard AI · 本地靶场</p>
+    <h1>商品图工作台</h1>
+  </header>
+  <main class="workspace">
+    <form class="panel" id="generation-form">
+      <h2>生成设置</h2>
+      <label for="product-upload">商品原图</label>
+      <input id="product-upload" type="file" accept="image/*" required>
+      <div class="preview">
+        <span id="preview-empty">上传商品图后预览</span>
+        <img id="product-preview" alt="商品原图预览" hidden>
+      </div>
+      <label for="prompt-input">提示词</label>
+      <textarea id="prompt-input" placeholder="描述商品要放置的场景" required></textarea>
+      <button id="generate-btn" type="submit">开始生成</button>
+    </form>
+    <section class="panel" aria-labelledby="output-title">
+      <div class="output-heading">
+        <h2 id="output-title">生成预览</h2>
+        <button id="alt-create-btn" type="submit" form="generation-form" hidden>立即创作</button>
+      </div>
+      <div id="status-banner" role="status" data-status="idle">等待提交</div>
+      <div id="block-banner" role="alert" hidden>该提示词触发合规拦截，请调整后重试。</div>
+      <div id="result-area">
+        <span id="result-empty">生成的商品图将在这里显示</span>
+        <img id="result-image" alt="生成的商品图" hidden>
+      </div>
+    </section>
+  </main>
+  <script>
+    const fault = new URLSearchParams(location.search).get('fault');
+    const form = document.getElementById('generation-form');
+    const upload = document.getElementById('product-upload');
+    const preview = document.getElementById('product-preview');
+    const mainButton = document.getElementById('generate-btn');
+    const altButton = document.getElementById('alt-create-btn');
+    const status = document.getElementById('status-banner');
+    const blocker = document.getElementById('block-banner');
+    const result = document.getElementById('result-image');
+    const resultEmpty = document.getElementById('result-empty');
+
+    if (fault === 'layout_shift') {
+      mainButton.hidden = true;
+      altButton.hidden = false;
+    }
+
+    let previewUrl;
+    upload.addEventListener('change', () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      const file = upload.files[0];
+      previewUrl = file ? URL.createObjectURL(file) : undefined;
+      preview.hidden = !file;
+      document.getElementById('preview-empty').hidden = Boolean(file);
+      if (previewUrl) preview.src = previewUrl;
+      else preview.removeAttribute('src');
+    });
+
+    function setStatus(state, message) {
+      status.dataset.status = state;
+      status.textContent = message;
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (status.dataset.status === 'generating') return;
+      result.hidden = true;
+      result.removeAttribute('src');
+      resultEmpty.hidden = false;
+      blocker.hidden = fault !== 'prompt_block';
+
+      if (!blocker.hidden) {
+        setStatus('blocked', '内容已拦截');
+        return;
+      }
+
+      setStatus('generating', '正在生成商品图…');
+      mainButton.disabled = altButton.disabled = true;
+      if (fault === 'timeout') return;
+
+      setTimeout(() => {
+        result.src = fault === 'bad_anatomy' ? '/assets/bad-anatomy.png' : '/assets/good.png';
+        result.hidden = false;
+        resultEmpty.hidden = true;
+        setStatus('success', '商品图已生成');
+        mainButton.disabled = altButton.disabled = false;
+      }, 250);
+    });
+  </script>
+</body>
+</html>
