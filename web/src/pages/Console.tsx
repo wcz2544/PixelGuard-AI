@@ -3,14 +3,14 @@ import { ArrowRight, FlaskConical, Play, ScanLine, Sparkles, Square, Terminal, Z
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Mode } from '../../../src/contracts.js';
 import type { JobStage } from '../../../src/shared/web-contracts.js';
-import { jobIsActive } from '../api/mock-client.js';
+import { jobIsActive } from '../../../src/shared/job-state.js';
 import { useData, useWorkspace } from '../api/workspace.js';
-import { Empty, executionLabels, ModeBadge, Notice, Verdict } from '../components/ui.js';
+import { Empty, executionLabels, Modal, ModeBadge, Notice, Verdict } from '../components/ui.js';
 
 const modes = [
   { id: 'demo', label: 'Demo 离线回放', cost: '无消耗 · 回放固定成图与裁判结果', icon: ScanLine },
-  { id: 'lab', label: 'Lab 实时裁判', cost: '接入后将产生模型调用消耗', icon: FlaskConical },
-  { id: 'real', label: 'Real 美图巡检', cost: '接入后可能消耗美图权益及模型额度', icon: Sparkles },
+  { id: 'lab', label: 'Lab 实时裁判', cost: '实时裁判会消耗模型额度', icon: FlaskConical },
+  { id: 'real', label: 'Real 美图巡检', cost: '可能消耗美图权益及模型额度', icon: Sparkles },
 ] as const;
 const stages: { key: JobStage; label: string }[] = [
   { key: 'waiting', label: '等待执行' }, { key: 'automation', label: '自动化操作' },
@@ -35,10 +35,14 @@ export function Console() {
   const [autoScroll, setAutoScroll] = useState(true);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
-  const { api, job, events, follow } = useWorkspace();
+  const [confirmRecovery, setConfirmRecovery] = useState(false);
+  const { api, job, events, follow, version, refresh } = useWorkspace();
   const { data: cases, error: casesError } = useData(() => api.listCases(), [api]);
+  const { data: health } = useData(() => api.getHealth?.() ?? Promise.resolve(undefined), [api, version]);
   const log = useRef<HTMLDivElement>(null);
+  const actionInFlight = useRef(false);
   const active = jobIsActive(job);
+  const unavailable = !api.resetDemoData && mode !== 'demo' && !health?.modes[mode];
   const target = mode === 'real' ? 'meitu' : 'lab';
   const available = cases?.filter((item) => item.target === target) ?? [];
   const enabled = available.filter((item) => !item.reserved).map((item) => item.caseId);
@@ -46,13 +50,15 @@ export function Console() {
   const progress = job?.completed ?? 0;
   const total = job?.cases.length ?? 0;
   const phase = stages.findIndex(({ key }) => key === job?.stage);
-  const layoutRecovered = events.some(({ type }) => type === 'execution.fallback');
+  const fallback = events.findLast(({ type }) => type === 'execution.fallback');
 
   useEffect(() => {
     if (autoScroll && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [autoScroll, events]);
 
   async function action() {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setError('');
     setSending(true);
     try {
@@ -61,6 +67,25 @@ export function Console() {
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
+      actionInFlight.current = false;
+      setSending(false);
+    }
+  }
+
+  async function recover(jobId: string) {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
+    setSending(true);
+    setError('');
+    try {
+      await api.confirmRecovery?.(jobId);
+      setConfirmRecovery(false);
+      refresh();
+    } catch (failure) {
+      setError((failure as Error).message);
+      setConfirmRecovery(false);
+    } finally {
+      actionInFlight.current = false;
       setSending(false);
     }
   }
@@ -90,14 +115,18 @@ export function Console() {
                 onChange={() => setSelected((current) => current.includes(item.caseId) ? current.filter((id) => id !== item.caseId) : [...current, item.caseId])} />
               <span className="mono">{item.caseId}</span><span>{item.name}</span>{item.reserved && <span className="badge">预留</span>}
             </label>)}</div>
-          <label className="switch-row"><input type="checkbox" role="switch" checked={marketing}
-            onChange={(event) => setMarketing(event.target.checked)} /><span>开启营销表现辅助评分<small>不改变五维客观判定</small></span></label>
+          {api.resetDemoData && <label className="switch-row"><input type="checkbox" role="switch" checked={marketing}
+            onChange={(event) => setMarketing(event.target.checked)} /><span>开启营销表现辅助评分<small>不改变五维客观判定</small></span></label>}
         </fieldset>
         <div className="config-footer">
           <p>已选 <strong>{caseIds.length}</strong> 条 · {target === 'lab' ? '本地靶场 LAB' : '美图设计室 MT'}</p>
-          <p className="muted">{modes.find(({ id }) => id === mode)?.cost}。本次使用模拟数据，不产生费用。</p>
+          <p className="muted">{api.resetDemoData ? '本次使用模拟数据，不产生费用。' : modes.find(({ id }) => id === mode)?.cost}</p>
+          {unavailable && !health?.recoveryRequired && <Notice>{mode === 'real' ?
+            '美图巡检需要本机模型配置和登录态。' : '该模式需要本机模型配置。'}</Notice>}
+          {health?.recoveryRequired && <Notice error>上一次美图任务需要核对。{health.recovery && <button type="button" disabled={sending || active}
+            onClick={() => setConfirmRecovery(true)}>核对并确认恢复</button>}</Notice>}
           {error && <Notice error>{error}</Notice>}
-          <button className={active ? 'warning-button' : 'primary'} disabled={sending || (active ? job?.stopRequested : !caseIds.length)}
+          <button className={active ? 'warning-button' : 'primary'} disabled={sending || (active ? job?.stopRequested : unavailable || !caseIds.length)}
             onClick={() => void action()}>{active ? <Square size={15} /> : <Play size={16} />}
             {active ? (job?.stopRequested ? '正在等待当前用例结束' : '完成当前用例后停止') : '开始巡检'}</button>
         </div>
@@ -114,7 +143,7 @@ export function Console() {
             <li key={key} className={index === phase && job ? 'current' : index < phase ? 'done' : ''} aria-current={active && index === phase ? 'step' : undefined}>
               <span />{label}
             </li>)}</ol>
-          {layoutRecovered && <Notice><Zap size={17} />Playwright 常规定位未命中，已通过 Midscene 视觉定位恢复操作</Notice>}
+          {fallback && <Notice><Zap size={17} />{fallback.message}</Notice>}
           {job ? <ul className="run-list">{job.cases.map((item) => <li key={item.caseId}>
             <span className="mono">{item.caseId}</span><span>{cases?.find(({ caseId }) => caseId === item.caseId)?.name}</span>
             <span className={'badge' + (item.status === 'RUNNING' ? ' badge-live' : '')}>
@@ -135,5 +164,10 @@ export function Console() {
         </div>
       </section>
     </div>
+    {confirmRecovery && health?.recovery && <Modal title="确认恢复美图巡检" close={() => setConfirmRecovery(false)}>
+      <p>请先在美图核对上一次任务及权益记录。确认恢复后，可以手动发起新任务。</p>
+      <div className="row end"><button onClick={() => setConfirmRecovery(false)}>取消</button>
+        <button className="primary" disabled={sending} onClick={() => void recover(health.recovery!.jobId)}>确认已核对</button></div>
+    </Modal>}
   </>;
 }

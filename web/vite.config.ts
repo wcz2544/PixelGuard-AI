@@ -32,12 +32,29 @@ function demoImages(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   root,
   envDir: false,
   publicDir: false,
   plugins: [react(), tailwindcss(), demoImages()],
-  server: { host: '127.0.0.1', port: 5174, strictPort: true },
+  define: { 'import.meta.env.VITE_API_MODE': JSON.stringify(mode === 'mock' ? 'mock' : 'http') },
+  server: {
+    host: '127.0.0.1', port: 5174, strictPort: true,
+    proxy: mode === 'mock' ? undefined : {
+      '/api': {
+        target: 'http://127.0.0.1:3456', changeOrigin: true,
+        configure(proxy) {
+          proxy.on('proxyReq', (forwarded, original) => {
+            // Only bridge the exact Vite origin. Foreign origins retain their header and fail backend validation.
+            const host = original.headers.host;
+            if (host && /^(?:127\.0\.0\.1|localhost):5174$/.test(host) && original.headers.origin === 'http://' + host) {
+              forwarded.setHeader('Origin', 'http://127.0.0.1:3456');
+            }
+          });
+        },
+      },
+    },
+  },
   preview: { host: '127.0.0.1' },
   build: { outDir: resolve(root, '../dist/web'), emptyOutDir: true },
-});
+}));

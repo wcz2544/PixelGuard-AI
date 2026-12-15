@@ -125,3 +125,24 @@ Antigravity 已完成 M4 独立终审，PixelGuard AI 正式发布 `v1.0.0`。
 | `npm.cmd run gate` | 暂存后七步全部通过，原有 46 项测试、15 次离线 Demo 用例、报告交互及迁移均通过。V1 Schema 与原版一致。 |
 | `npm.cmd run secrets:history` | 通过，扫描命中 0 项。 |
 | `npm.cmd run web:mock` | 在 `127.0.0.1:5174` 启动。首页和素材返回 HTTP 200，验收后关闭临时服务。 |
+
+## V2-M2 本机服务与持久化复核
+
+从 `feat/v2-m1-web-ui` 切出 `feat/v2-m2-backend`。首次运行执行 `npm.cmd run web:start`，或依次运行 `npm.cmd run web:build` 和 `npm.cmd run web`。打开 `http://127.0.0.1:3456`，顶栏显示「本机实盘 · LOCAL SERVER」。`PIXELGUARD_WEB_PORT` 可覆盖端口。`npm.cmd run web:dev` 默认通过 Vite 的 `/api` 代理连接 3456。`npm.cmd run web:mock` 保留独立模拟入口。
+
+- **建议验收路径**　从「巡检控制台」选择 Demo，勾选 `LAB-03` 并开始巡检。观察实时日志，进入新批次复核，点击顶部加大的「卷帘对比」，拖动滑块。确认坏例并保存备注，刷新后检查结论和备注。顶栏「刷新历史」可重新索引本机已有批次。
+- **兼容与持久化**　`runs.json` 和原 JSON Schema 保持 `1.0.0`。批次旁新增版本化的 `reviews.json`、`assessments.json` 和 `job.json`，分别保存复核历史、成功重评版本及重跑来源。重评失败保留原画质判定。批次与跨批次指标按执行和裁判的各自分母计算。
+- **安全与恢复**　服务只监听环回地址。写请求校验 Host、Origin 和启动时生成的会话令牌。图像以索引白名单路由读取，回放仅从批次回放目录或本机配置的仓库外 Midscene 目录提供。任务防连点、持久化幂等回执、仓库外独占执行锁和 MeituAdapter 单次提交保护同时生效。中断留下的美图提交意图需要在控制台人工核对并确认恢复。SSE 断开后任务继续执行，可根据事件编号补发。
+- **模式配置**　Demo 无需模型或登录。Web 服务只使用启动进程继承的本机配置，Lab 需要模型配置，Real 还需要本机登录态。Demo 的单条重评默认离线回放，实时重评必须在 API 中显式指定。真实营销评分留给 V2-M3。
+
+| V2-M2 验收 | 结果 |
+| --- | --- |
+| `npm.cmd run typecheck`、`npm.cmd run web:typecheck`、`npm.cmd run web:build` | 通过。 |
+| `npm.cmd run web:test` | 2 项通过。保留 Mock 巡检、三图、卷帘、缩放和复核交互。 |
+| `npm.cmd run test:server` | 4 项通过。覆盖 V1 历史、损坏批次、SSE 补发与心跳、互斥与崩溃恢复、复核版本、重跑溯源、离线及本地 Mock OpenAI 重评、路径和写请求校验。 |
+| `npm.cmd run web:test:e2e` | 1 项通过。真实 Chromium 在 Fastify 上巡检 5 个离线用例，覆盖刷新恢复 SSE、卷帘拖动、复核写盘和刷新回读。外部 HTTP/HTTPS 请求、控制台错误和页面异常均为 0。 |
+| `npm.cmd run gate` | 暂存后七步通过。原有 46 项测试、三轮共 15 次离线 Demo 用例、静态报告交互和目录迁移通过。V1 数据契约与 JSON Schema 一致。 |
+| `npm.cmd run secrets:history` | 通过，命中 0 项。 |
+| 本机启动与历史抽查 | 首页 HTTP 200，索引 3 个 Demo、1 个 Lab、2 个 Real 批次，其中含 `MT-01`，索引异常为 0。Vite 代理完成同源令牌透传，异源写请求返回 403。 |
+
+验收使用本地靶场与 Mock OpenAI，外部付费模型调用与真实美图访问均为 0。真实 Lab / Real 巡检由 Antigravity 在后续真机验收中核对。

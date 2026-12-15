@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Activity, Boxes, ClipboardCheck, LayoutDashboard, Moon, Play, RotateCcw, ShieldCheck, Sun } from 'lucide-react';
+import { Activity, Boxes, ClipboardCheck, LayoutDashboard, Moon, Play, RefreshCw, RotateCcw, ShieldCheck, Sun } from 'lucide-react';
 import { Link, NavLink, Route, Routes } from 'react-router-dom';
 import { useWorkspace } from './api/workspace.js';
-import { jobIsActive } from './api/mock-client.js';
+import { jobIsActive } from '../../src/shared/job-state.js';
 import { Modal, Notice } from './components/ui.js';
 import { Overview } from './pages/Overview.js';
 import { Console } from './pages/Console.js';
@@ -17,11 +17,12 @@ const navigation = [
 ];
 
 export function App() {
-  const { api, job, reset } = useWorkspace();
+  const { api, job, reset, refresh } = useWorkspace();
   const [theme, setTheme] = useState(() => localStorage.getItem('pixelguard.theme') === 'light' ? 'light' : 'dark');
   const [confirm, setConfirm] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const active = jobIsActive(job);
 
   useEffect(() => {
@@ -42,6 +43,21 @@ export function App() {
     }
   }
 
+  async function refreshHistory() {
+    setRefreshing(true);
+    try {
+      await api.refreshHistory?.();
+      refresh();
+      setError(false);
+      setFeedback('历史批次已刷新');
+    } catch (failure) {
+      setError(true);
+      setFeedback((failure as Error).message);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   return <div className="shell">
     <aside className="sidebar">
       <Link to="/" className="brand"><span className="brand-icon"><ShieldCheck size={20} /></span>
@@ -53,10 +69,11 @@ export function App() {
     </aside>
     <div className="workspace">
       <header className="topbar">
-        <span className="mock-badge"><span />模拟数据 · MOCK</span>
+        <span className="mock-badge"><span />{api.resetDemoData ? '模拟数据 · MOCK' : '本机实盘 · LOCAL SERVER'}</span>
         <div className="top-actions">
           {active && job && <Link to="/console" className="active-job"><Activity size={15} /> 巡检中 <b>{job.completed}/{job.cases.length}</b>{job.currentCaseId && <span>· {job.currentCaseId}</span>}</Link>}
           {api.resetDemoData && <button type="button" className="subtle" disabled={active} onClick={() => { setConfirm(true); setFeedback(''); }}><RotateCcw size={14} />恢复演示数据</button>}
+          {api.refreshHistory && <button type="button" className="subtle" disabled={refreshing} onClick={() => void refreshHistory()}><RefreshCw size={14} />刷新历史</button>}
           <button type="button" className="icon-button" aria-label={theme === 'dark' ? '切换浅色主题' : '切换深色主题'}
             onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
         </div>

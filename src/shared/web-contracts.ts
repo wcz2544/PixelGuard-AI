@@ -93,7 +93,9 @@ export const StartJobRequestSchema = z.strictObject({
 export const ReviewRequestSchema = HumanReviewSchema.pick({ runId: true, decision: true, note: true, judgeRevision: true })
   .extend({ expectedRevision: count });
 export const RetryRequestSchema = z.strictObject({ batchId: id, runId: id, marketing: z.boolean().optional() });
-export const RejudgeRequestSchema = z.strictObject({ runId: id, judgeRevision: revision });
+export const RejudgeRequestSchema = z.strictObject({
+  runId: id, judgeRevision: revision, judgeMode: z.enum(['replay', 'live']).optional(),
+});
 export const OverviewQuerySchema = z.strictObject({
   range: z.enum(['7d', '30d', 'all']).optional(), mode: ModeSchema.optional(),
 });
@@ -133,10 +135,22 @@ export interface ApiClient {
   getActiveJob(): Promise<JobSnapshot | null>;
   getJob(jobId: string): Promise<JobSnapshot>;
   /** Replay events after the supplied sequence, then deliver live events. Returns an unsubscribe function. */
-  subscribeJob(jobId: string, onEvent: (event: JobEvent) => void, afterSequence?: number): () => void;
+  subscribeJob(jobId: string, onEvent: (event: JobEvent) => void, afterSequence?: number,
+    onSnapshot?: (snapshot: JobSnapshot) => void): () => void;
   saveReview(request: ReviewRequest): Promise<WebRunDetail>;
   retryCase(request: RetryRequest): Promise<JobSnapshot>;
   rejudgeCase(request: RejudgeRequest): Promise<WebRunDetail>;
   getBugReport(runId: string): Promise<string>;
+  refreshHistory?(): Promise<void>;
+  getHealth?(): Promise<ServerHealth>;
+  confirmRecovery?(jobId: string): Promise<void>;
   resetDemoData?(): Promise<void>;
 }
+
+export const ServerHealthSchema = z.strictObject({
+  status: z.literal('ok'), modes: z.strictObject({ demo: z.boolean(), lab: z.boolean(), real: z.boolean() }),
+  models: z.strictObject({ judge: z.string().optional(), vision: z.string().optional() }),
+  sessionToken: z.string().min(1), activeJob: z.boolean(), historyIssues: count, recoveryRequired: z.boolean(),
+  recovery: z.strictObject({ jobId: z.uuid(), startedAt: timestamp }).optional(),
+});
+export type ServerHealth = z.infer<typeof ServerHealthSchema>;

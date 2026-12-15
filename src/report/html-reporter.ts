@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, realpath, rename, rm, stat } from 'node:fs/promises';
+import { writeAtomicText } from '../storage/sidecar.js';
 import { extname, join } from 'node:path';
 import { scanContentForSecrets } from '../../scripts/secrets-check.js';
 import { assertMidsceneRunDir } from '../config.js';
@@ -291,7 +292,7 @@ function renderRecord(batch: RunBatch, record: RunRecord, replayPath?: string): 
 }
 
 export class HtmlReporter implements Reporter {
-  constructor(private readonly batchDir: string) {}
+  constructor(private readonly batchDir: string, private readonly copyExternalReplays = true) {}
 
   async render(batch: RunBatch): Promise<string> {
     const clean = publicBatch(batch);
@@ -327,10 +328,13 @@ export class HtmlReporter implements Reporter {
     const cards: string[] = [];
     for (const [index, record] of clean.records.entries()) {
       const original = batch.records[index];
-      const replay = original ? await copyReplay(this.batchDir, original) : undefined;
+      const name = record.caseId + '-midscene.html';
+      const replay = this.copyExternalReplays && original ? await copyReplay(this.batchDir, original) :
+        /^[A-Za-z0-9_-]+$/.test(record.caseId) &&
+          (await lstat(join(this.batchDir, 'replays', name)).catch(() => undefined))?.isFile() ? './replays/' + name : undefined;
       cards.push(renderRecord(clean, record, replay));
     }
-    await writeFile(reportPath, `<!doctype html>
+    await writeAtomicText(reportPath, `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -378,7 +382,7 @@ export class HtmlReporter implements Reporter {
   <script>${dashboardScript}</script>
 </body>
 </html>
-`, 'utf8');
+`);
     return reportPath;
   }
 }

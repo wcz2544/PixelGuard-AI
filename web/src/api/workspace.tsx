@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ApiClient, JobEvent, JobSnapshot } from '../../../src/shared/web-contracts.js';
-import { jobIsActive } from './mock-client.js';
+import { jobIsActive } from '../../../src/shared/job-state.js';
 
 interface Workspace {
   api: ApiClient;
@@ -23,7 +23,7 @@ export function WorkspaceProvider({ api, children }: { api: ApiClient; children:
 
   useEffect(() => {
     let live = true;
-    void api.getActiveJob().then((active) => { if (live && active) setJob((current) => current ?? active); });
+    void api.getActiveJob().then((active) => { if (live && active) setJob((current) => current ?? active); }, () => {});
     const update = (event: StorageEvent) => { if (event.key?.startsWith('pixelguard.web.mock')) refresh(); };
     window.addEventListener('storage', update);
     return () => { live = false; window.removeEventListener('storage', update); };
@@ -34,9 +34,8 @@ export function WorkspaceProvider({ api, children }: { api: ApiClient; children:
     if (!jobId) return;
     return api.subscribeJob(jobId, (event) => {
       setEvents((current) => [...current, event]);
-      setJob(event.snapshot);
-      if (!jobIsActive(event.snapshot)) refresh();
-    });
+      follow(event.snapshot);
+    }, 0, follow);
   }, [api, jobId]);
 
   async function reset() {
@@ -45,7 +44,16 @@ export function WorkspaceProvider({ api, children }: { api: ApiClient; children:
     refresh();
   }
 
-  return <Context.Provider value={{ api, version, refresh, job, events, follow: setJob, reset }}>{children}</Context.Provider>;
+  function follow(snapshot: JobSnapshot) {
+    setJob((current) => {
+      if (current?.jobId !== snapshot.jobId) return snapshot;
+      if (!jobIsActive(current) && jobIsActive(snapshot)) return current;
+      return { ...snapshot, stopRequested: snapshot.stopRequested || current.stopRequested };
+    });
+    if (!jobIsActive(snapshot)) refresh();
+  }
+
+  return <Context.Provider value={{ api, version, refresh, job, events, follow, reset }}>{children}</Context.Provider>;
 }
 
 export function useWorkspace() {

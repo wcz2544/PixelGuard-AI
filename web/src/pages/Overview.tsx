@@ -31,7 +31,7 @@ export function Overview() {
       <label>巡检模式 <select value={mode ?? ''} onChange={(event) => setMode((event.target.value || undefined) as typeof mode)}>
         <option value="">全部</option><option value="demo">Demo</option><option value="lab">Lab</option><option value="real">Real</option>
       </select></label>
-      <span className="muted">Demo 离线回放 · Lab / Real 在线流程模拟</span>
+      <span className="muted">{api.resetDemoData ? 'Demo 离线回放 · Lab / Real 在线流程模拟' : 'Demo 离线回放 · Lab 实时裁判 · Real 美图巡检'}</span>
     </div>
     {error ? <Notice error>{error}</Notice> : !data ? <Empty>正在加载巡检指标</Empty> : <>
       <div className="kpi-grid">{stats.map(({ title, value, detail, icon: Icon, tone }) => {

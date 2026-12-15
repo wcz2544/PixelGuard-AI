@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronRight, ClipboardCopy, Film, RefreshCw, RotateCcw } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   BatchQuerySchema, type BatchDetail, type HumanReview, type WebRunDetail,
 } from '../../../src/shared/web-contracts.js';
 import { defectLabels, dimensionKeys, dimensions, isPending, reviewLabels } from '../../../src/shared/metrics.js';
-import { jobIsActive } from '../api/mock-client.js';
+import { jobIsActive } from '../../../src/shared/job-state.js';
 import { useData, useWorkspace } from '../api/workspace.js';
 import { Comparison } from '../components/comparison/Comparison.js';
 import { dateTime, Empty, executionLabels, Modal, ModeBadge, Notice, Verdict } from '../components/ui.js';
@@ -102,6 +102,7 @@ export function Review() {
 
   const [feedback, setFeedback] = useState<{ runId: string; message: string; error?: boolean }>();
   const [busy, setBusy] = useState(false);
+  const operationInFlight = useRef(false);
   const [replay, setReplay] = useState<string>();
   const [bug, setBug] = useState<{ markdown: string; copied: boolean }>();
 
@@ -140,14 +141,16 @@ export function Review() {
   });
 
   async function perform(operation: (run: WebRunDetail, currentBatch: BatchDetail) => Promise<string>) {
-    if (!selected || !batch) return;
+    if (!selected || !batch || operationInFlight.current) return;
     const runId = selected.record.runId;
+    operationInFlight.current = true;
     setBusy(true);
     try {
       setFeedback({ runId, message: await operation(selected, batch) });
     } catch (error) {
       setFeedback({ runId, message: (error as Error).message, error: true });
     } finally {
+      operationInFlight.current = false;
       setBusy(false);
     }
   }
@@ -224,10 +227,17 @@ export function Review() {
           <div className="panel action-bar">
             <button disabled={busy} onClick={() => void perform(async (run) => copyReport(await api.getBugReport(run.record.runId)))}>
               <ClipboardCopy size={16} />复制标准 Bug 单</button>
-            <button disabled={!selected.replaySteps?.length && !selected.replayUrl} onClick={() => setReplay(activeRunId)}>
-              <Film size={16} />查看 Midscene 视觉回放</button>
-            <button disabled={busy || !selected.assets.outputUrl} title="仅复评现有成图 · 模拟 0 美图积分" onClick={() => void perform(async (run) => {
-              const updated = await api.rejudgeCase({ runId: run.record.runId, judgeRevision: run.record.judgeRevision });
+            {!api.resetDemoData && selected.replayUrl ?
+              <a className="button" href={selected.replayUrl} target="_blank" rel="noopener noreferrer"><Film size={16} />查看 Midscene 视觉回放</a> :
+              <button disabled={!selected.replaySteps?.length && !selected.replayUrl} onClick={() => setReplay(activeRunId)}>
+                <Film size={16} />查看 Midscene 视觉回放</button>}
+            <button disabled={busy || !selected.assets.outputUrl}
+              title={api.resetDemoData || selected.record.mode === 'demo' ? '离线复评现有成图' : '实时复评现有成图，消耗模型额度'}
+              onClick={() => void perform(async (run) => {
+              const updated = await api.rejudgeCase({
+                runId: run.record.runId, judgeRevision: run.record.judgeRevision,
+                judgeMode: run.record.mode === 'demo' ? 'replay' : 'live',
+              });
               refresh();
               return updated.reviewOutdated ? '裁判结果已更新，请重新确认' : '已重新评估现有成图';
             })}><RefreshCw size={16} />单条重新评估</button>

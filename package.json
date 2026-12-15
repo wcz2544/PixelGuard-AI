@@ -23,14 +23,20 @@
     "secrets:check": "tsx scripts/secrets-check.ts",
     "secrets:history": "tsx scripts/secrets-check.ts --all-history",
     "gate": "tsx scripts/gate.ts",
-    "web:mock": "vite --config web/vite.config.ts",
+    "web": "tsx src/server/index.ts",
+    "web:start": "npm.cmd run web:build && tsx src/server/index.ts",
+    "web:dev": "vite --config web/vite.config.ts",
+    "web:mock": "vite --mode mock --config web/vite.config.ts",
     "web:typecheck": "tsc -p web/tsconfig.json --noEmit",
     "web:build": "vite build --config web/vite.config.ts",
-    "web:test": "node --import tsx --test \"tests/web-mock.test.ts\""
+    "web:test": "node --import tsx --test \"tests/web-mock.test.ts\"",
+    "test:server": "node --import tsx --test \"tests/server-api.test.ts\"",
+    "web:test:e2e": "node --import tsx --test \"tests/web-e2e-server.test.ts\""
   },
   "dependencies": {
     "@midscene/web": "^1.20.1",
     "dotenv": "^16.4.7",
+    "fastify": "^5.12.9",
     "lucide-react": "^1.92.0",
     "playwright": "^1.66.0",
     "react": "^19.3.1",

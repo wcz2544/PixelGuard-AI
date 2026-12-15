@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -105,7 +106,7 @@ test('Chromium 验收静态构建、全站巡检与人工复核闭环', { timeou
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
-  const server = await createServer({ configFile, server: { host, port: 0, strictPort: false } });
+  const server = await createServer({ configFile, mode: 'mock', server: { host, port: 0, strictPort: false } });
   t.after(() => server.close());
   await server.listen(0);
   const dev = server.resolvedUrls?.local[0];
@@ -116,11 +117,13 @@ test('Chromium 验收静态构建、全站巡检与人工复核闭环', { timeou
   await page.goto('about:blank');
   await server.close();
 
-  await build({ configFile, logLevel: 'error' });
+  const outDir = await mkdtemp(resolve(tmpdir(), 'pixelguard-web-mock-'));
+  t.after(() => rm(outDir, { recursive: true, force: true }));
+  await build({ configFile, mode: 'mock', build: { outDir }, logLevel: 'error' });
   for (const image of ['input.png', 'good.png', 'bad-anatomy.png', 'ref-scene.png']) {
-    assert.deepEqual(await readFile(resolve(root, 'dist/web/demo-assets', image)), await readFile(resolve(root, 'lab/assets', image)));
+    assert.deepEqual(await readFile(resolve(outDir, 'demo-assets', image)), await readFile(resolve(root, 'lab/assets', image)));
   }
-  const served = await preview({ configFile, preview: { host, port: 0, strictPort: false }, logLevel: 'error' });
+  const served = await preview({ configFile, mode: 'mock', build: { outDir }, preview: { host, port: 0, strictPort: false }, logLevel: 'error' });
   t.after(() => served.close());
   const origin = served.resolvedUrls?.local[0];
   assert.ok(origin);
