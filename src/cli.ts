@@ -1,7 +1,9 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { runMeituLogin } from './auth/meitu-login.js';
+import { loadConfig } from './config.js';
 import { summarizeBatch } from './report/html-reporter.js';
-import { defaultRunsDir, runLabDemo, runLabLive } from './runner.js';
+import { defaultRunsDir, runLabDemo, runLabLive, runMeituReal } from './runner.js';
 
 export function parseLabCaseIds(args: string[]): string[] | undefined {
   if (!args.length) return undefined;
@@ -13,14 +15,31 @@ export function parseLabCaseIds(args: string[]): string[] | undefined {
   return caseIds;
 }
 
+export function parseMeituArgs(args: string[]): { caseIds?: string[]; all?: boolean } {
+  if (!args.length) return {};
+  const [option, value] = args;
+  if (args.length === 1 && option === '--all') return { all: true };
+  const caseIds = value?.split(',').map((id) => id.trim());
+  if (args.length !== 2 || option !== '--case' || !caseIds?.every((id) => /^MT-0[1-3]$/.test(id))) {
+    throw new Error('用法为 npm.cmd run real -- --case MT-01,MT-02,MT-03 或 npm.cmd run real -- --all。');
+  }
+  return { caseIds };
+}
+
 async function main([command, ...args]: string[]) {
   let result;
   if (command === 'demo' && !args.length) {
     result = await runLabDemo(defaultRunsDir);
   } else if (command === 'lab') {
     result = await runLabLive({ caseIds: parseLabCaseIds(args) });
+  } else if (command === 'real') {
+    result = await runMeituReal(parseMeituArgs(args));
+  } else if (command === 'login' && !args.length) {
+    // 手动登录只需要浏览器配置。
+    await runMeituLogin(loadConfig('demo'));
+    return;
   } else {
-    throw new Error('请使用 npm.cmd run demo 或 npm.cmd run lab。');
+    throw new Error('请使用 npm.cmd run demo、lab、login 或 real。');
   }
   const { batch, reportPath } = result;
   const summary = summarizeBatch(batch);

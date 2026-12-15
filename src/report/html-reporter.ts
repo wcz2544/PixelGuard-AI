@@ -31,7 +31,7 @@ const dimensions = {
   adherence: '提示遵循', fidelity: '主体保真', structure: '结构合理', visual: '视觉质量', coherence: '场景协调',
 } as const;
 const executionLabels = {
-  SUCCESS: '生成成功', FAILED: '执行失败', TIMEOUT: '生成超时', BLOCKED: '内容拦截', SKIPPED: '执行跳过',
+  SUCCESS: '生成成功', FAILED: '执行失败', TIMEOUT: '生成超时', BLOCKED: '执行受阻', SKIPPED: '执行跳过',
 } as const;
 const verdictLabels = { PASS: '通过', BAD: '画质坏例', REVIEW: '待人工复核', UNJUDGED: '未评分' } as const;
 
@@ -76,6 +76,7 @@ function renderRecord(record: RunRecord): string {
   const generation = execution.generationMs === undefined ? '—' : execution.generationMs + ' ms';
   const fallback = execution.fallbackUsed === undefined ? '—' : execution.fallbackUsed ? '已恢复' : '未使用';
   const locator = execution.locator ?? '—';
+  const reference = input.referenceImagePath ? imagePanel('参考场景图', input.referenceImagePath) : '';
   return `<article class="case" data-case-id="${escapeHtml(caseId)}" data-kind="${kind}">
     <div class="case-heading">
       <h2>${escapeHtml(caseId)}</h2>
@@ -85,7 +86,7 @@ function renderRecord(record: RunRecord): string {
       </div>
     </div>
     <p class="prompt">${escapeHtml(input.prompt)}</p>
-    <div class="comparison">${imagePanel('商品原图', input.imagePath)}${imagePanel('生成图', output.image?.path)}</div>
+    <div class="comparison${reference ? ' with-reference' : ''}">${imagePanel('商品原图', input.imagePath)}${reference}${imagePanel('生成图', output.image?.path)}</div>
     <dl class="facts">
       <div><dt>生成耗时</dt><dd>${generation}</dd></div>
       <div><dt>单次总耗时</dt><dd>${durationMs} ms</dd></div>
@@ -163,6 +164,8 @@ export class HtmlReporter implements Reporter {
     [data-kind="review"] .verdict, [data-kind="execution"] .tag:first-child { color: #68450f; background: #fff0d2; }
     .prompt { color: #41576c; margin: 10px 0 14px; overflow-wrap: anywhere; }
     .comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 700px; }
+    .comparison.with-reference { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1056px; }
+    @media (max-width: 520px) { .comparison.with-reference { grid-template-columns: minmax(0, 1fr); } }
     figure { margin: 0; }
     figure img, .image-empty { width: 100%; height: auto; aspect-ratio: 1; display: block; object-fit: contain; border: 1px solid #d9e3eb; border-radius: 9px; }
     .image-empty { display: grid; place-items: center; background: #f1f5f8; color: #4d6274; }

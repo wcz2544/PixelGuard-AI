@@ -4,8 +4,8 @@
 | --- | --- | --- |
 | M1 | 已完成 · 本地 `v0.1.0` | 工程基础、治理文档、数据契约、JSON Schema 与防泄密门禁 |
 | M2 | 已完成（本地标签 `v0.2.0`） | 本地故障注入靶场、Playwright 自动化、ReplayJudge、JSON 存储和离线 HTML 报告 |
-| M3-A | 已实现，待 Antigravity 复测 | 本地靶场 Midscene 视觉定位、QwenJudge 五维裁判、`lab --case` 与实时裁判报告 |
-| M3-B | 未开始 | 合规登录态复用和美图设计室 `MT-01` 至 `MT-03` 接入，完成 M3 验收后归档 `v0.3.0` |
+| M3-A | Antigravity 已复测 | 本地靶场 Midscene 视觉定位、QwenJudge 五维裁判、`lab --case` 与实时裁判报告 |
+| M3-B | 已实现并通过离线验证，待真实联调 | `.env` 优先级修复、手动登录态复用、美图设计室 `MT-01` 至 `MT-03` 及三图报告 |
 | M4 | 未开始 | HTML 看板增加 SVG 五维雷达图、原图与生成图对比、一键复制标准 Bug 单及可选 Midscene 回放链接，完成中文、空格和括号路径的报告迁移验收并开源发布 `v1.0.0` |
 
 ## D03 美图「AI 商品图」用例
@@ -71,5 +71,14 @@ M2 验收四类注入可重复触发及离线裁判回放。M3 验收 Midscene �
 - `@midscene/web@1.20.1` 的 `PlaywrightAgent` 是 `PlaywrightPageAgent` 的别名。独立脚本从 `@midscene/web/playwright/agent` 导入，顶层入口会额外加载 `@playwright/test` fixture。`aiTap` 接受元素描述并返回 `Promise<void>`，每次定位后调用 `destroy()`。SDK 类型间接引用可选的 `puppeteer`，开发依赖用同版本 `puppeteer-core` 别名解析类型。
 - Playwright 执行上传、填词、页面等待和成图提取。`LAB-02` 的主选择器超时后由 Midscene 定位。浏览器路由只放行靶场 origin，Midscene 与 QwenJudge 从 Node.js 请求配置的模型端点。Midscene 产物写入仓库外目录。
 - QwenJudge 使用 `system` 与 `user` 消息发送中文 Rubric 和按顺序标明的商品原图、参考图和生成图。评分通过 Zod 校验，按最低分规则在本地生成结论。HTTP、网络、超时和非法结果各有错误码，非成功执行跳过裁判。
-- 验证仅使用 `127.0.0.1:0` 上的 OpenAI 兼容 mock 服务。覆盖 5 条靶场用例、`--case` 过滤、Midscene 定位失败后的批次续跑、真实 SDK 的本地模型请求和截图定位、实时报告徽章与模型名，以及裁判错误及密钥脱敏。真实百炼端点待确认和复测。
+- 工程门禁使用 `127.0.0.1:0` 上的 OpenAI 兼容 mock 服务。覆盖 5 条靶场用例、`--case` 过滤、Midscene 定位失败后的批次续跑、真实 SDK 的本地模型请求和截图定位、实时报告徽章与模型名，以及裁判错误及密钥脱敏。
+- 据 Antigravity 的真机复测，阿里百炼 `qwen3.8-max` 配合 Midscene 时，`LAB-01` 五维均为 5 分并判为 `PASS`，`LAB-02` 视觉自愈后判为 `PASS` 并生成约 3.5 MB 回放报告，`LAB-03` 检出 4 条缺陷并判为 `BAD`。
 - `npm.cmd audit --omit=dev` 在 Midscene 依赖树中报告 13 项高危告警，涉及 Zod 和 Puppeteer 链的传递依赖。该结果单独记录，工程门禁包含类型、Schema、测试与防泄密检查。
+
+## M3-B 交付与离线验收
+
+- 项目 `.env` 的非空条目优先于同名系统环境变量。登录态和专用浏览器配置要求使用仓库外绝对路径，并检查目录联接和符号链接的实际位置。
+- `npm.cmd run login` 由用户在 Chromium 中扫码。回车后保存含 IndexedDB 的登录态，并在新上下文验证文件可读且有内容。`npm.cmd run real` 默认串行执行 `MT-01`，通过 `--case` 或 `--all` 显式扩大范围。生成开始后，页面状态和成图只通过 DOM 轮询检测。
+- 本地 mock 工作台覆盖三种场景、登录态复用、商品与参考图上传、单张选择、PNG 截图、Canvas 稳定检测、`RunBatchSchema` 校验及 `MT-03` 三图报告。报告在桌面三列显示，窄屏折为单列。Midscene 回放绝对路径只保存在本机批次 JSON。
+- 离线异常覆盖登录态缺失、登录过期、内容拦截、权益不足、生成失败和超时。非成功执行跳过裁判。用例提交次数通过 mock 服务端计数，超时及失败场景均只提交一次。
+- 美图真实页面联调待用户扫码登录后执行实测。首轮运行 `npm.cmd run login`，再运行 `npm.cmd run real -- --case MT-01`，由用户核对工作台行为、权益消耗和裁判结果后安排里程碑归档。

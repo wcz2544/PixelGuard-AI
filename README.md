@@ -34,7 +34,7 @@ Demo 串行执行正常生成、布局漂移、结构坏图、生成超时和内
 
 ## 本地靶场实时巡检
 
-确认百炼端点后，参考 `.env.example` 在本机 `.env` 或 PowerShell 环境变量中配置 `DASHSCOPE_BASE_URL` 和 `DASHSCOPE_API_KEY`。`VLM_JUDGE_MODEL` 默认为 `qwen3-vl-plus`。Midscene 默认复用百炼端点和密钥，也可以通过 `MIDSCENE_MODEL_*` 独立配置模型和端点。`MIDSCENE_RUN_DIR` 使用仓库外目录，默认位置见 `.env.example`。
+确认百炼端点后，参考 `.env.example` 在本机 `.env` 或 PowerShell 环境变量中配置 `DASHSCOPE_BASE_URL` 和 `DASHSCOPE_API_KEY`。同名配置以项目 `.env` 的非空值为准。`VLM_JUDGE_MODEL` 默认为 `qwen3-vl-plus`。Midscene 默认复用百炼端点和密钥，也可以通过 `MIDSCENE_MODEL_*` 独立配置模型和端点。`MIDSCENE_RUN_DIR` 使用仓库外目录，默认位置见 `.env.example`。
 
 ```powershell
 npm.cmd run lab
@@ -46,6 +46,21 @@ npm.cmd run lab -- --case LAB-01,LAB-03
 
 批次的 `runs.json` 和 `index.html` 保存在 `runs/<日期>-lab-<随机编号>/`。报告以青绿色标示「实时多模态裁判 / LIVE VLM」，并显示裁判模型名。
 
+## 美图设计室实测
+
+美图真实页面联调待用户扫码登录后执行实测。首次实测请先手动登录，再单独运行 `MT-01`。
+
+```powershell
+npm.cmd run login
+npm.cmd run real -- --case MT-01
+```
+
+`login` 打开有界面的 Chromium。手动扫码登录后，建议进入「AI 商品图」工作台，再回到终端按回车。登录过程只使用 Playwright。程序将 Cookie 和 IndexedDB 保存到仓库外，并使用新浏览器上下文验证登录态文件可读取。终端只显示当前页面主机和路径。`PIXELGUARD_AUTH_PATH` 可指定仓库外的绝对文件路径。若需要专用持久化浏览器配置，在登录和实测中都设置 `PIXELGUARD_MEITU_PERSISTENT=1`，目录默认为 `%LOCALAPPDATA%\PixelGuardAI\browser-profile\meitu`。
+
+`real` 默认仅运行 `MT-01`（浅蓝纯色背景），打开可见浏览器以便观察。`PIXELGUARD_HEADED=0` 可切换为后台运行。`MEITU_ENTRY_URL` 可指定工作台入口，`MEITU_GENERATION_TIMEOUT_MS` 默认 `180000` 毫秒。确认权益和模型费用后，可显式运行 `npm.cmd run real -- --case MT-01,MT-02,MT-03` 或 `npm.cmd run real -- --all`。`MT-02` 使用文字生成场景，`MT-03` 使用自有参考场景图。
+
+每条用例最多提交一次生成，并优先选择单张。若超时，请先在美图页面确认任务状态，再决定是否手动重跑。若收到 `AUTH_REQUIRED`，请重新运行 `npm.cmd run login`。Midscene 只用于需要视觉操作的工作台步骤，QwenJudge 只评分成功捕获的成图。结果保存到 `runs/<日期>-real-<随机编号>/` 的 `runs.json` 和 `index.html`。`MT-03` 报告并排展示商品原图、参考场景图和生成图。
+
 ## 本地校验
 
 准备以上依赖后，在仓库根目录运行门禁。
@@ -54,10 +69,10 @@ npm.cmd run lab -- --case LAB-01,LAB-03
 npm.cmd run gate
 ```
 
-门禁依次执行 TypeScript 类型检查、JSON Schema 漂移检查、单元与集成测试、三轮离线浏览器冒烟测试和 Git 防泄密检查。M3-A 测试使用本地 OpenAI 兼容 mock 服务，无需百炼密钥。防泄密检查需要本地 Git 仓库，会检查暂存内容和已跟踪文件。修改 Zod 契约后运行 `npm.cmd run schema:generate` 更新 JSON Schema。
+门禁依次执行 TypeScript 类型检查、JSON Schema 漂移检查、单元与集成测试、三轮离线浏览器冒烟测试和 Git 防泄密检查。M3 测试使用本地 mock 页面和 OpenAI 兼容 mock 服务，无需百炼密钥。防泄密检查需要本地 Git 仓库，会检查暂存内容和已跟踪文件。修改 Zod 契约后运行 `npm.cmd run schema:generate` 更新 JSON Schema。
 
 ## 后续里程碑
 
-美图设计室适配器和登录态复用留在 M3-B。M4 计划增加五维雷达图、Bug 单复制和发布验收。
+M4 计划增加五维雷达图、Bug 单复制和发布验收。
 
 参见 [V1 规格](SPEC.md)、[里程碑进度](docs/PROGRESS.md) 和 [工程注意事项](docs/PITFALLS.md)。

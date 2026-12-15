@@ -2,7 +2,7 @@ import type { Page } from 'playwright';
 import { assertMidsceneRunDir } from '../config.js';
 import type { Config } from '../config.js';
 
-export type VisualLocator = (page: Page, description: string, config: Config) => Promise<void>;
+export type VisualLocator = (page: Page, description: string, config: Config) => Promise<void | { reportPath?: string }>;
 
 let previousAction = Promise.resolve();
 
@@ -28,6 +28,15 @@ export const locateWithMidscene: VisualLocator = (page, description, config) => 
         await agent.aiTap(description);
       } finally {
         await agent.destroy();
+      }
+      const reportPath = agent.reportFile;
+      if (reportPath) {
+        try {
+          assertMidsceneRunDir(reportPath);
+          return { reportPath };
+        } catch {
+          // 视觉动作已完成。只有仓库外的绝对报告路径可以进入批次记录。
+        }
       }
     } finally {
       for (const [key, value] of saved) {

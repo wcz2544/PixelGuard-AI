@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
@@ -9,6 +9,7 @@ import type { Page } from 'playwright';
 import { parseLabCaseIds } from '../src/cli.js';
 import { RunBatchSchema } from '../src/contracts.js';
 import { runLabLive } from '../src/runner.js';
+import { locateWithMidscene } from '../src/targets/midscene-locator.js';
 import { goodScores, mockOpenAI, sendCompletion } from './mock-openai.js';
 
 const model = 'qwen3-vl-plus';
@@ -131,8 +132,14 @@ test('真实 PlaywrightAgent 向本地 Mock 发送截图并完成一次视觉点
   t.after(server.close);
   const env = localConfig(server.baseUrl, root);
   const originalRunDir = process.env.MIDSCENE_RUN_DIR;
+  let replayPath: string | undefined;
   const { batch, reportPath } = await runLabLive({
     runsDir: root, caseIds: ['LAB-02'], env, headed: false,
+    visualLocator: async (...args) => {
+      const result = await locateWithMidscene(...args);
+      replayPath = result?.reportPath;
+      return result;
+    },
   });
   const record = batch.records[0];
   assert.equal(record?.execution.status, 'SUCCESS', record?.execution.errorCode ?? undefined);
@@ -146,7 +153,9 @@ test('真实 PlaywrightAgent 向本地 Mock 发送截图并完成一次视觉点
   assert.match(JSON.stringify(server.requests[0]?.body.messages), /data:image\/\w+;base64,/);
   assert.equal(process.env.MIDSCENE_RUN_DIR, originalRunDir);
   const reports = await readdir(join(root, 'Midscene 产物', 'report'));
-  assert.ok(reports.some((file) => file.endsWith('.html')));
+  assert.ok(replayPath);
+  assert.equal(dirname(replayPath), join(root, 'Midscene 产物', 'report'));
+  assert.ok(reports.includes(basename(replayPath)) && replayPath.endsWith('.html'));
 
   const browser = await chromium.launch();
   try {

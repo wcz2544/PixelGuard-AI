@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,11 +20,21 @@ export interface Config {
   vlmJudgeModel: string;
   authStatePath: string;
   midsceneRunDir: string;
+  meituEntryUrl: string;
+  meituGenerationTimeoutMs: number;
+  meituUsePersistentProfile: boolean;
+  meituProfileDir: string;
+  meituHeaded: boolean;
 }
 
 function localEnv(): NodeJS.ProcessEnv {
   try {
-    return { ...parse(readFileSync(join(repoRoot, '.env'), 'utf8')), ...process.env };
+    const fileEnv = parse(readFileSync(join(repoRoot, '.env'), 'utf8'));
+    const explicit = Object.entries(fileEnv).filter(([, value]) => value.trim() !== '');
+    const entries = [...Object.entries(process.env), ...explicit];
+    // Windows 的系统环境变量不区分键名大小写，展开成普通对象后需要保留这一语义。
+    return Object.fromEntries(process.platform === 'win32'
+      ? entries.map(([key, value]) => [key.toUpperCase(), value]) : entries);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     return process.env;
@@ -36,23 +46,42 @@ function outsideRepo(directory: string, root = repoRoot): boolean {
   return isAbsolute(fromRepo) || fromRepo === '..' || fromRepo.startsWith(`..${sep}`);
 }
 
-export function assertMidsceneRunDir(directory: string): void {
+function assertExternalPath(path: string, label: string): void {
+  const invalid = () => new Error(`${label} 必须指向仓库外的绝对路径。`);
+  if (!isAbsolute(path) || !outsideRepo(resolve(path))) throw invalid();
   const root = realpathSync(repoRoot);
-  let ancestor = resolve(directory);
+  let ancestor = resolve(path);
+  const missing: string[] = [];
   while (true) {
     let actual: string;
     try {
       actual = realpathSync(ancestor);
     } catch (error) {
       const parent = dirname(ancestor);
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || parent === ancestor) throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || parent === ancestor) throw invalid();
+      // 悬空联接也可能指向仓库内尚未创建的文件，不能当作普通缺失路径。
+      try {
+        lstatSync(ancestor);
+        throw invalid();
+      } catch (statError) {
+        if ((statError as NodeJS.ErrnoException).code !== 'ENOENT') throw invalid();
+      }
+      missing.unshift(relative(parent, ancestor));
       ancestor = parent;
       continue;
     }
     // 目录可能尚未创建。检查最近的现有祖先，以免目录联接将产物写回仓库。
-    if (isAbsolute(directory) && outsideRepo(directory) && outsideRepo(actual, root)) return;
-    throw new Error('MIDSCENE_RUN_DIR 必须指向仓库外的绝对路径。');
+    if (outsideRepo(resolve(actual, ...missing), root)) return;
+    throw invalid();
   }
+}
+
+export function assertMidsceneRunDir(directory: string): void {
+  assertExternalPath(directory, 'MIDSCENE_RUN_DIR');
+}
+
+export function assertAuthStatePath(filePath: string): void {
+  assertExternalPath(filePath, '美图登录态文件或浏览器配置目录');
 }
 
 function defaultDataDir(env: NodeJS.ProcessEnv): string {
@@ -91,6 +120,16 @@ export function loadConfig(mode: Mode, env: NodeJS.ProcessEnv = localEnv()): Con
   const runOverride = env.MIDSCENE_RUN_DIR?.trim();
   const dataDir = defaultDataDir(env);
   const dashscopeBaseUrl = env.DASHSCOPE_BASE_URL?.trim() || defaultBaseUrl;
+  const timeout = env.MEITU_GENERATION_TIMEOUT_MS?.trim();
+  const meituGenerationTimeoutMs = timeout ? Number(timeout) : 180_000;
+  if ((timeout && !/^\d+$/.test(timeout)) || !Number.isSafeInteger(meituGenerationTimeoutMs)
+    || meituGenerationTimeoutMs <= 0) {
+    throw new Error('MEITU_GENERATION_TIMEOUT_MS 必须是正整数。');
+  }
+  const authStatePath = authOverride || join(dataDir, 'auth', 'meitu.json');
+  const meituProfileDir = join(dataDir, 'browser-profile', 'meitu');
+  assertAuthStatePath(authStatePath);
+  assertAuthStatePath(meituProfileDir);
 
   return {
     mode,
@@ -101,8 +140,13 @@ export function loadConfig(mode: Mode, env: NodeJS.ProcessEnv = localEnv()): Con
     midsceneModelName: env.MIDSCENE_MODEL_NAME?.trim() || defaultModel,
     midsceneModelFamily: env.MIDSCENE_MODEL_FAMILY?.trim() || 'qwen3-vl',
     vlmJudgeModel: env.VLM_JUDGE_MODEL?.trim() || defaultModel,
-    authStatePath: authOverride ? resolve(repoRoot, authOverride) : join(dataDir, 'auth', 'meitu.json'),
+    authStatePath: resolve(authStatePath),
     midsceneRunDir: runOverride ? resolve(repoRoot, runOverride) : join(dataDir, 'midscene_run'),
+    meituEntryUrl: env.MEITU_ENTRY_URL?.trim() || 'https://www.designkit.cn',
+    meituGenerationTimeoutMs,
+    meituUsePersistentProfile: env.PIXELGUARD_MEITU_PERSISTENT === '1',
+    meituProfileDir,
+    meituHeaded: env.PIXELGUARD_HEADED !== '0',
   };
 }
 
