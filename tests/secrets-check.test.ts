@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import test from 'node:test';
+import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { isForbiddenPath, scanContentForSecrets } from '../scripts/secrets-check.js';
 
@@ -64,7 +65,7 @@ test('拦截禁止路径并允许普通代码与环境变量模板', () => {
   assert.deepEqual(scanContentForSecrets('src/example.ts', 'const key = process.env.DASHSCOPE_API_KEY;'), []);
 });
 
-test('CLI 分别检查 Git 暂存快照和已跟踪的工作树内容', (context) => {
+function testRepository(context: TestContext) {
   const tempRoot = realpathSync(tmpdir());
   const root = mkdtempSync(join(tempRoot, 'PixelGuard 测试（M1）-'));
   context.after(() => {
@@ -79,6 +80,15 @@ test('CLI 分别检查 Git 暂存快照和已跟踪的工作树内容', (context
   const cli = join(scripts, 'secrets-check.ts');
   mkdirSync(scripts);
   copyFileSync(fileURLToPath(new URL('../scripts/secrets-check.ts', import.meta.url)), cli);
+  const run = (...args: string[]) => spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), cli, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  return { root, git, run };
+}
+
+test('CLI 分别检查 Git 暂存快照和已跟踪的工作树内容', (context) => {
+  const { root, git, run } = testRepository(context);
   mkdirSync(join(root, 'tests'));
   copyFileSync(fileURLToPath(import.meta.url), join(root, 'tests', 'secrets-check.test.ts'));
   // 将门禁和模拟密钥测试一起入索引，覆盖首次提交时的自检场景。
@@ -93,10 +103,6 @@ test('CLI 分别检查 Git 暂存快照和已跟踪的工作树内容', (context
   writeFileSync(join(root, stagedPath), 'safe', 'utf8');
   writeFileSync(join(root, workingPath), mockWorkspaceKey, 'utf8');
 
-  const run = () => spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), cli], {
-    cwd: root,
-    encoding: 'utf8',
-  });
   const failed = run();
   assert.equal(failed.error, undefined);
   assert.equal(failed.status, 1);
@@ -113,4 +119,31 @@ test('CLI 分别检查 Git 暂存快照和已跟踪的工作树内容', (context
   const clean = run();
   assert.equal(clean.status, 0);
   assert.equal(clean.stderr, '');
+});
+
+test('--all-history 检出早期提交中已删除的密钥、Cookie 和运行产物', (context) => {
+  const { root, git, run } = testRepository(context);
+  git('config', 'user.name', 'PixelGuard Test');
+  git('config', 'user.email', 'pixelguard@fixture.invalid');
+  git('config', 'commit.gpgsign', 'false');
+  mkdirSync(join(root, 'runs'));
+  writeFileSync(join(root, '已删除.txt'), mockPlainKey, 'utf8');
+  writeFileSync(join(root, 'session.txt'), 'Cook' + 'ie: session=test-session-value', 'utf8');
+  writeFileSync(join(root, '.env'), '# 本地夹具', 'utf8');
+  writeFileSync(join(root, 'runs', 'result.txt'), 'fixture', 'utf8');
+  git('add', '--', '已删除.txt', 'session.txt', '.env', 'runs');
+  git('commit', '-m', 'historical fixture');
+  git('rm', '--', '已删除.txt', 'session.txt', '.env', 'runs/result.txt');
+  git('add', '--', 'scripts');
+  git('commit', '-m', 'remove historical fixture');
+  assert.equal(run().status, 0);
+  const result = run('--all-history');
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.deepEqual(new Set(result.stderr.trim().split(/\r?\n/)), new Set([
+    '已删除.txt:1 [SK_TOKEN]', 'session.txt:1 [COOKIE_HEADER]', '.env:1 [FORBIDDEN_PATH]', 'runs/result.txt:1 [FORBIDDEN_PATH]',
+  ]));
+  assert.doesNotMatch(result.stderr, /test-session-value/);
+  assert.ok(!result.stderr.includes(mockPlainKey));
 });

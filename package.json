@@ -18,7 +18,10 @@
     "rejudge": "tsx src/cli.ts rejudge",
     "test": "node --import tsx --test tests/config.test.ts tests/contracts.test.ts tests/html-reporter.test.ts tests/secrets-check.test.ts tests/qwen-judge.test.ts tests/lab-live-mock.test.ts tests/meitu-adapter.test.ts",
     "test:smoke": "node --import tsx --test \"tests/lab-offline.test.ts\"",
+    "test:report": "node --import tsx --test --test-name-pattern \"报告交互\" \"tests/report-portable.test.ts\"",
+    "test:portable": "node --import tsx --test --test-name-pattern \"迁移验收\" \"tests/report-portable.test.ts\"",
     "secrets:check": "tsx scripts/secrets-check.ts",
+    "secrets:history": "tsx scripts/secrets-check.ts --all-history",
     "gate": "tsx scripts/gate.ts"
   },
   "dependencies": {

@@ -82,7 +82,7 @@ test('lab 模式替换视觉定位器，串行保存五条用例的真实 HTTP �
   const json = await readFile(join(root, batch.batchId, 'runs.json'), 'utf8');
   assert.deepEqual(RunBatchSchema.parse(JSON.parse(json)), batch);
   const html = await readFile(reportPath, 'utf8');
-  assert.match(html, /class="mode live">实时多模态裁判 \/ LIVE VLM</);
+  assert.match(html, /class="mode live">实时多模态裁判 \/ LIVE VLM · qwen3-vl-plus</);
   assert.match(html, /裁判模型 qwen3-vl-plus/);
   assert.doesNotMatch(html, /OFFLINE REPLAY/);
   for (const key of [judgeKey, locateKey]) assert.ok(!json.includes(key) && !html.includes(key));
@@ -161,7 +161,7 @@ test('真实 PlaywrightAgent 向本地 Mock 发送截图并完成一次视觉点
   try {
     const page = await browser.newPage();
     await page.goto(pathToFileURL(reportPath).href);
-    const badge = page.getByText('实时多模态裁判 / LIVE VLM', { exact: true });
+    const badge = page.getByText('实时多模态裁判 / LIVE VLM · qwen3-vl-plus', { exact: true });
     assert.ok(await badge.isVisible());
     assert.equal(await badge.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(166, 229, 212)');
     assert.ok(await page.getByText('模式 lab · 裁判模型 qwen3-vl-plus', { exact: true }).isVisible());

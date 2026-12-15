@@ -432,6 +432,12 @@ test('美图三个场景离线成图、裁判和参考图报告', { timeout: 60_
     assert.deepEqual(await comparison.locator('figcaption').allTextContents(), ['商品原图', '参考场景图', '生成图']);
     assert.ok(await images.evaluateAll((nodes: HTMLImageElement[]) => nodes.every((image) => image.complete && image.naturalWidth >= 256)));
     assert.equal(await comparison.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length), 3);
+    await page.locator('[data-case-id="MT-03"]').getByRole('button', { name: '放大对比', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'MT-03 · 放大对比' });
+    assert.deepEqual(await dialog.locator('figcaption').allTextContents(), ['商品原图', '参考场景图', '生成图']);
+    assert.equal(await dialog.locator('.comparison').evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length), 3);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
     await page.setViewportSize({ width: 400, height: 800 });
     assert.equal(await comparison.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length), 1);
   } finally {

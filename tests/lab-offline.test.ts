@@ -41,7 +41,7 @@ async function assertFilters(page: Page): Promise<void> {
     { label: '通过', ids: ['LAB-01', 'LAB-02'] },
     { label: '全部', ids: ['LAB-01', 'LAB-02', 'LAB-03', 'LAB-04', 'LAB-05'] },
   ]) {
-    const button = page.getByRole('button', { name: label, exact: true });
+    const button = page.getByRole('button', { name: label + ' ' + ids.length, exact: true });
     await button.click();
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
     const visible = await page.locator('article[data-case-id]:visible').evaluateAll(

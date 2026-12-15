@@ -25,7 +25,8 @@ export function isForbiddenPath(filePath: string): boolean {
 
   return parts.slice(0, -1).some((part) => forbiddenDirectory.test(part))
     || ((name === '.env' || name.startsWith('.env.')) && name !== '.env.example')
-    || /(?:storageState|cookies).*\.json$/i.test(name)
+    || /(?:storagestate|cookies).*\.json$/.test(name)
+    || /^(?:storagestate|cookies)(?:\.txt)?$/.test(name)
     || /\.(?:har|pem|key)$/.test(name);
 }
 
@@ -52,6 +53,10 @@ export function scanContentForSecrets(filePath: string, content: string): Findin
   if (cookies && origins) {
     add(lineAt(Math.min(cookies.index, origins.index)), 'PLAYWRIGHT_STORAGE_STATE');
   }
+  const cookieHeader = /(?:^|[\s"'({,])(?:set-)?cookie["']?\s*:\s*["']?[\w.$-]+=[^\s;"']+/gim;
+  for (const match of content.matchAll(cookieHeader)) add(lineAt(match.index), 'COOKIE_HEADER');
+  const cookieJar = /^# Netscape HTTP Cookie File\b/m.exec(content);
+  if (cookieJar) add(lineAt(cookieJar.index), 'COOKIE_JAR');
 
   return findings;
 }
@@ -64,10 +69,11 @@ function formatFinding({ filePath, line, rule }: Finding): string {
 }
 
 function git(repoRoot: string, args: string[]): string | undefined {
-  const result = spawnSync('git', args, {
+  const result = spawnSync('git', ['--no-replace-objects', ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
   });
   return result.status === 0 ? result.stdout : undefined;
 }
@@ -94,7 +100,62 @@ function inspectWorktree(repoRoot: string, filePath: string): Finding[] {
   }
 }
 
-function checkRepo(): number {
+function inspectHistory(repoRoot: string): Finding[] {
+  const shallow = git(repoRoot, ['rev-parse', '--is-shallow-repository'])?.trim();
+  if (shallow !== 'false') {
+    return [{ filePath: '.', line: 1, rule: shallow === 'true' ? 'GIT_HISTORY_SHALLOW' : 'GIT_HISTORY_UNAVAILABLE' }];
+  }
+  const revisions = git(repoRoot, ['rev-list', '--all']);
+  if (revisions === undefined) return [{ filePath: '.', line: 1, rule: 'GIT_HISTORY_UNAVAILABLE' }];
+
+  const findings: Finding[] = [];
+  const checkedPaths = new Map<string, Set<string>>();
+  const checkedBlobs = new Map<string, Finding[]>();
+  for (const commit of revisions.trim().split(/\s+/).filter(Boolean)) {
+    // 枚举各提交的完整树，同时覆盖根提交、合并结果和曾经改名的路径。
+    const tree = git(repoRoot, ['ls-tree', '--full-tree', '-r', '-z', commit]);
+    if (tree === undefined) {
+      findings.push({ filePath: '.', line: 1, rule: 'GIT_HISTORY_TREE_UNAVAILABLE' });
+      continue;
+    }
+    for (const entry of tree.split('\0').filter(Boolean)) {
+      const separator = entry.indexOf('\t');
+      const [mode, objectType, objectId] = entry.slice(0, separator).split(' ');
+      const filePath = entry.slice(separator + 1);
+      if (separator < 0 || !mode || !objectId || !filePath) {
+        findings.push({ filePath: '.', line: 1, rule: 'GIT_HISTORY_TREE_UNREADABLE' });
+        continue;
+      }
+      if (isForbiddenPath(filePath)) {
+        findings.push({ filePath, line: 1, rule: 'FORBIDDEN_PATH' });
+        continue;
+      }
+      if (mode === '160000' && objectType === 'commit') continue;
+      if (objectType !== 'blob') {
+        findings.push({ filePath, line: 1, rule: 'GIT_HISTORY_TREE_UNREADABLE' });
+        continue;
+      }
+
+      // 内容按 blob 去重，路径仍单独检查，以捕捉内容不变的重命名。
+      const paths = checkedPaths.get(objectId) ?? new Set<string>();
+      if (paths.has(filePath)) continue;
+      paths.add(filePath);
+      checkedPaths.set(objectId, paths);
+      let blobFindings = checkedBlobs.get(objectId);
+      if (!blobFindings) {
+        const content = git(repoRoot, ['cat-file', 'blob', objectId]);
+        blobFindings = content === undefined
+          ? [{ filePath: '', line: 1, rule: 'GIT_BLOB_UNREADABLE' }]
+          : scanContentForSecrets('', content);
+        checkedBlobs.set(objectId, blobFindings);
+      }
+      findings.push(...blobFindings.map((finding) => ({ ...finding, filePath })));
+    }
+  }
+  return findings;
+}
+
+function checkRepo(allHistory: boolean): number {
   const repoRoot = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
   const index = git(repoRoot, ['ls-files', '--stage', '-z']);
   if (index === undefined) {
@@ -131,6 +192,7 @@ function checkRepo(): number {
   for (const filePath of workingPaths) {
     findings.push(...inspectWorktree(repoRoot, filePath));
   }
+  if (allHistory) findings.push(...inspectHistory(repoRoot));
   for (const finding of new Set(findings.map(formatFinding))) {
     console.error(finding);
   }
@@ -139,5 +201,5 @@ function checkRepo(): number {
 
 const entry = process.argv[1];
 if (entry && import.meta.url === pathToFileURL(resolve(entry)).href) {
-  process.exitCode = checkRepo();
+  process.exitCode = checkRepo(process.argv.slice(2).includes('--all-history'));
 }
