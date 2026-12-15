@@ -62,6 +62,7 @@ test('QwenJudge 提交中文 Rubric 和有序 PNG，解析纯 JSON 与代码块�
     assert.equal(authorization, 'Bearer ' + apiKey);
     assert.equal(body.model, 'fixture-qwen-vl');
     assert.equal(body.temperature, 0);
+    assert.equal(body.enable_thinking, false);
     assert.deepEqual(body.response_format, { type: 'json_object' });
     assert.deepEqual(body.messages.map(({ role }) => role), ['system', 'user']);
     assert.match(String(body.messages[0]?.content), /提示遵循.*主体保真.*结构合理.*视觉质量.*场景协调/s);
@@ -115,6 +116,7 @@ test('QwenJudge 记录 HTTP、JSON、网络和超时错误，结果及日志不�
   await server.close();
   assertFailed(await judge.judge(withoutOriginal), 'JUDGE_NETWORK_ERROR');
   assertFailed(await judge.judge({ ...input, image: { ...input.image, path: 'missing.png' } }), 'JUDGE_IMAGE_READ_ERROR');
+  assertFailed(await judge.judge({ ...input, image: { ...input.image, path: '../index.html' } }), 'JUDGE_IMAGE_READ_ERROR');
   assert.deepEqual(judge.skipped(), {
     source: 'live', model: 'fixture-qwen-vl', rubricVersion: '1.0', status: 'SKIPPED',
     scores: null, verdict: 'UNJUDGED', defects: [],

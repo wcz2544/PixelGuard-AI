@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,8 +12,8 @@ import { chromium } from 'playwright';
 import type { Page } from 'playwright';
 import { parseMeituArgs } from '../src/cli.js';
 import { loadConfig } from '../src/config.js';
-import { RunBatchSchema } from '../src/contracts.js';
-import { runMeituReal } from '../src/runner.js';
+import { RunBatchSchema, SCHEMA_VERSION } from '../src/contracts.js';
+import { rejudgeBatch, runMeituReal } from '../src/runner.js';
 import type { VisualLocator } from '../src/targets/midscene-locator.js';
 import { goodScores, mockOpenAI, sendCompletion } from './mock-openai.js';
 
@@ -94,10 +94,11 @@ const roboneoHtml = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><ti
   img, canvas { width: 320px; height: 320px; }
   .preview, .avatar { width: 48px; height: 48px; }
   .answer { width: 420px; height: 380px; }
+  #canvas-guide { position: absolute; top: 0; left: 0; background: magenta; width: 300px; height: 200px; }
 </style>
 <nav></nav><section class="x-design-template-list"><img src="/asset/old.png" alt="已有模板"></section>
 <article>生成失败时，可以修改需求。请遵守敏感内容使用说明。</article>
-<section id="conversation"></section>
+<section id="conversation" style="position: relative"></section>
 <button id="unrelated">我知道了</button>
 <dialog id="notice"><p>设计室功能更新公告</p><button>我知道了</button></dialog>
 <form class="x-design-roboneo-chat-form" hidden>
@@ -147,6 +148,18 @@ const roboneoHtml = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><ti
     ctx.fillStyle = 'white'; ctx.fillRect(0, 0, 320, 320);
     ctx.fillStyle = color; ctx.fillRect(30, 40, 180, 180);
   };
+  const cleanClass = 'roboneo-ui-BaseMediaRenderer-image';
+  const addGuide = (label) => {
+    const guide = document.createElement('aside');
+    guide.id = 'canvas-guide';
+    guide.setAttribute('role', 'tooltip');
+    guide.innerHTML = '<p>快捷生成功能上线啦</p><button>' + label + '</button>';
+    guide.querySelector('button').onclick = () => {
+      guide.remove();
+      fetch('/guide-dismissed', { method: 'POST' });
+    };
+    conversation.append(guide);
+  };
   if (location.pathname === '/chat/mock') {
     addImage(sessionStorage.getItem('reference'), conversation);
     setTimeout(() => addImage('/asset/final.png', conversation, 'answer'), 360);
@@ -156,6 +169,7 @@ const roboneoHtml = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><ti
     canvas.width = canvas.height = 320;
     conversation.append(canvas);
     paint(canvas, 'gray');
+    if (fault?.startsWith('clean-')) addImage('/asset/old.png', conversation, cleanClass);
     file.onchange = async () => {
       files = Array.from(file.files);
       const sources = await Promise.all(files.map((item, index) => index === 0 ? URL.createObjectURL(item) : dataUrl(item)));
@@ -194,8 +208,33 @@ const roboneoHtml = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><ti
       addImage('/asset/nav.png', document.querySelector('nav'));
       addImage('/asset/template.png', document.querySelector('.x-design-template-list'));
       if (fault === 'timeout') return;
-      if (files[0].name.startsWith('MT-02')) {
-        setTimeout(() => paint(canvas, 'blue'), 120);
+      if (fault?.startsWith('clean-')) {
+        const uploaded = addImage('/asset/other-upload.png', conversation, cleanClass + ' preview');
+        uploaded.alt = files[0].name;
+        const enlargedUpload = addImage('/asset/enlarged-upload.png', conversation, cleanClass);
+        enlargedUpload.alt = files[0].name;
+        const draft = addImage('/asset/clean-draft.png', conversation, cleanClass);
+        draft.alt = '浅蓝背景红色马克杯';
+        draft.style.width = fault === 'clean-png' ? '120px' : '320px';
+        await draft.decode();
+        addImage('/asset/ordinary-result.png');
+        paint(canvas, 'orange');
+        addGuide('我知道了');
+        setTimeout(async () => {
+          draft.src = fault === 'clean-blob'
+            ? URL.createObjectURL(await (await fetch('/asset/clean.png')).blob())
+            : fault === 'clean-jpeg' ? '/asset/clean.jpg' : '/asset/clean.png';
+        }, 350);
+      } else if (files[0].name.startsWith('MT-02')) {
+        setTimeout(() => {
+          paint(canvas, 'blue');
+          addGuide('好的');
+          const confirmation = document.createElement('div');
+          confirmation.setAttribute('role', 'dialog');
+          confirmation.innerHTML = '<p>是否删除历史？</p><button>好的</button>';
+          confirmation.querySelector('button').onclick = trap;
+          document.body.append(confirmation);
+        }, 120);
         setTimeout(() => paint(canvas, 'orange'), 550);
       } else {
         const draft = addImage('/asset/draft.png');
@@ -222,7 +261,7 @@ interface RoboneoSubmission {
   noticeClosed: string;
 }
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, jpeg?: Buffer) {
   const root = await mkdtemp(join(tmpdir(), 'PixelGuard Meitu（离线验证） '));
   t.after(() => rm(root, { recursive: true, force: true }));
   const good = await readFile(join(assets, 'good.png'));
@@ -231,6 +270,8 @@ async function fixture(t: TestContext) {
   const roboneoSubmissions: RoboneoSubmission[] = [];
   const visits: string[] = [];
   const unexpectedClicks: string[] = [];
+  const guideDismissals: string[] = [];
+  const assetRequests: string[] = [];
   const target = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
     if (request.method === 'POST' && (url.pathname === '/submit' || url.pathname === '/roboneo-submit')) {
@@ -243,11 +284,21 @@ async function fixture(t: TestContext) {
     } else if (url.pathname === '/unexpected-click' && request.method === 'POST') {
       unexpectedClicks.push(url.pathname);
       response.writeHead(204).end();
+    } else if (url.pathname === '/guide-dismissed' && request.method === 'POST') {
+      guideDismissals.push(url.pathname);
+      response.writeHead(204).end();
     } else if (url.pathname === '/thumbnail.svg') {
       response.writeHead(200, { 'Content-Type': 'image/svg+xml' })
         .end('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="red"/></svg>');
     } else if (url.pathname.startsWith('/asset/')) {
-      response.writeHead(200, { 'Content-Type': 'image/png' }).end(url.pathname === '/asset/old.png' ? input : good);
+      assetRequests.push(url.pathname);
+      if (url.pathname === '/asset/clean.jpg') {
+        response.writeHead(jpeg ? 200 : 404, { 'Content-Type': 'image/jpeg' }).end(jpeg);
+      } else {
+        const image = ['/asset/old.png', '/asset/clean-draft.png', '/asset/ordinary-result.png',
+          '/asset/other-upload.png', '/asset/enlarged-upload.png'].includes(url.pathname) ? input : good;
+        response.writeHead(200, { 'Content-Type': 'image/png' }).end(image);
+      }
     } else if (url.pathname === '/' || url.pathname === '/chat/mock') {
       visits.push(url.pathname);
       const loggedIn = request.headers.cookie?.includes(`${cookieName}=${cookieValue}`);
@@ -319,7 +370,8 @@ async function fixture(t: TestContext) {
       MIDSCENE_RUN_DIR: join(root, 'private-midscene'), LOCALAPPDATA: root,
     },
   };
-  return { root, options, submissions, roboneoSubmissions, unexpectedClicks, visits, visualCalls, vlm, reportPath };
+  return { root, options, submissions, roboneoSubmissions, unexpectedClicks, visits, visualCalls, vlm, reportPath,
+    assetRequests, guideDismissals };
 }
 
 test('美图缺失登录态时给出中文扫码指引，浏览器和裁判均无请求', async (t) => {
@@ -387,29 +439,32 @@ test('美图三个场景离线成图、裁判和参考图报告', { timeout: 60_
   }
 });
 
-test('美图登录、合规、额度和生成异常映射，所有已提交用例只点击一次', { timeout: 60_000 }, async (t) => {
+test('美图登录、合规、额度和生成异常映射，所有已提交用例只点击一次', async (t) => {
   const { options, submissions, visualCalls, vlm } = await fixture(t);
   for (const [fault, status, code] of [
     ['auth', 'BLOCKED', 'AUTH_REQUIRED'], ['qr', 'BLOCKED', 'AUTH_REQUIRED'], ['expired', 'BLOCKED', 'AUTH_REQUIRED'],
     ['quota', 'BLOCKED', 'QUOTA_EXHAUSTED'], ['content', 'BLOCKED', 'CONTENT_BLOCKED'],
     ['failed', 'FAILED', 'GENERATION_FAILED'], ['timeout', 'TIMEOUT', 'GENERATION_TIMEOUT'],
   ] as const) {
-    const previousSubmissions = submissions.length;
-    const previousVisualCalls = visualCalls.length;
-    const { batch } = await runMeituReal({ ...options, entryUrl: `${options.env.MEITU_ENTRY_URL}?fault=${fault}` });
-    assert.deepEqual(batch.records.map(({ caseId, execution, output, judge }) => [
-      caseId, execution.status, execution.errorCode, output.image, judge.status,
-    ]), [['MT-01', status, code, null, 'SKIPPED']]);
-    assert.equal(vlm.requests.length, 0);
-    const expectedSubmissions = fault === 'auth' || fault === 'qr' ? 0 : 1;
-    assert.equal(submissions.length - previousSubmissions, expectedSubmissions);
-    assert.equal(visualCalls.length - previousVisualCalls, expectedSubmissions);
+    await t.test(fault, { timeout: 20_000 }, async () => {
+      const previousSubmissions = submissions.length;
+      const previousVisualCalls = visualCalls.length;
+      const { batch } = await runMeituReal({ ...options, entryUrl: `${options.env.MEITU_ENTRY_URL}?fault=${fault}` });
+      assert.deepEqual(batch.records.map(({ caseId, execution, output, judge }) => [
+        caseId, execution.status, execution.errorCode, output.image, judge.status,
+      ]), [['MT-01', status, code, null, 'SKIPPED']]);
+      assert.equal(vlm.requests.length, 0);
+      const expectedSubmissions = fault === 'auth' || fault === 'qr' ? 0 : 1;
+      assert.equal(submissions.length - previousSubmissions, expectedSubmissions);
+      assert.equal(visualCalls.length - previousVisualCalls, expectedSubmissions);
+    });
   }
   assert.ok(visualCalls.every(({ page }) => page.isClosed()));
 });
 
 test('Roboneo 单图、双图与画布离线成图，每个用例只视觉聚焦和提交一次', { timeout: 60_000 }, async (t) => {
-  const { options, submissions, roboneoSubmissions, visits, visualCalls, vlm, reportPath } = await fixture(t);
+  const { options, submissions, roboneoSubmissions, visits, visualCalls, vlm, reportPath,
+    guideDismissals, unexpectedClicks } = await fixture(t);
   const result = await runMeituReal({ ...options, all: true, generationTimeoutMs: 8000,
     entryUrl: `${options.env.MEITU_ENTRY_URL}?roboneo=1` });
   assert.deepEqual(result.batch.records.map(({ caseId, execution, output, judge, midsceneReportPath }) => [
@@ -431,6 +486,8 @@ test('Roboneo 单图、双图与画布离线成图，每个用例只视觉聚焦
     description === '点击页面中央的「请输入你的设计需求」输入框区域' && page.isClosed()
   )));
   assert.ok(visits.includes('/chat/mock'));
+  assert.equal(guideDismissals.length, 1);
+  assert.deepEqual(unexpectedClicks, []);
   assert.equal(vlm.requests.length, 3);
   for (const [index, record] of result.batch.records.entries()) {
     const submission = roboneoSubmissions[index];
@@ -446,6 +503,111 @@ test('Roboneo 单图、双图与画布离线成图，每个用例只视觉聚焦
   assert.deepEqual(referenceContent.filter(({ type }) => type === 'text').slice(1).map(({ text }) => text), [
     '商品原图', '参考场景图', '生成图',
   ]);
+});
+
+test('Roboneo 优先保存稳定的对话流成图，PNG、JPEG 和 Blob 均输出无遮挡 PNG', { timeout: 60_000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const jpegUrl = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 320;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#add8e6';
+    context.fillRect(0, 0, 320, 320);
+    context.fillStyle = '#bc3030';
+    context.fillRect(100, 100, 120, 120);
+    return canvas.toDataURL('image/jpeg', 0.95);
+  });
+  const { options, assetRequests, roboneoSubmissions, guideDismissals, vlm } = await fixture(t, Buffer.from(jpegUrl.split(',')[1]!, 'base64'));
+  const good = await readFile(join(assets, 'good.png'));
+  for (const [format, method] of [['png', 'download'], ['jpeg', 'download'], ['blob', 'element_screenshot']] as const) {
+    assetRequests.length = 0;
+    const { batch } = await runMeituReal({ ...options, generationTimeoutMs: 8000,
+      entryUrl: `${options.env.MEITU_ENTRY_URL}?roboneo=1&fault=clean-${format}` });
+    const record = batch.records[0];
+    assert.equal(record?.execution.status, 'SUCCESS');
+    assert.equal(record.output.image?.captureMethod, method);
+    assert.equal(record.output.image.path, 'images/MT-01-output.png');
+    assert.equal(record.judge.status, 'SUCCESS');
+    const png = await readFile(join(options.runsDir, batch.batchId, record.output.image.path));
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    if (format === 'png') assert.deepEqual(png, good);
+    const decoded = await page.evaluate(async (url) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return { size: [canvas.width, canvas.height], corner: [...context.getImageData(5, 5, 1, 1).data],
+        center: [...context.getImageData(150, 150, 1, 1).data] };
+    }, 'data:image/png;base64,' + png.toString('base64'));
+    if (format === 'jpeg') {
+      assert.deepEqual(decoded.size, [320, 320]);
+      assert.ok(decoded.corner[2]! > 210 && decoded.center[0]! > 170 && decoded.center[2]! < 60);
+    } else {
+      assert.deepEqual(decoded.size, [512, 512]);
+    }
+    assert.equal(assetRequests.filter((path) => path === '/asset/clean-draft.png').length, 1);
+    assert.equal(assetRequests.filter((path) => path === (format === 'jpeg' ? '/asset/clean.jpg' : '/asset/clean.png')).length,
+      format === 'blob' ? 1 : 2);
+  }
+  assert.equal(roboneoSubmissions.length, 3);
+  assert.equal(vlm.requests.length, 3);
+  assert.deepEqual(guideDismissals, []);
+});
+
+test('重评复用本地批次，更新裁判与报告，跳过执行异常和默认跳过已评分用例', async (t) => {
+  const { root, options, visits, submissions, roboneoSubmissions, vlm } = await fixture(t);
+  const batchDir = join(root, '迁移的批次（离线重评）');
+  const images = join(batchDir, 'images');
+  await mkdir(images, { recursive: true });
+  const then = new Date().toISOString();
+  const common = { schemaVersion: SCHEMA_VERSION, mode: 'real', target: 'meitu' } as const;
+  const skipped = { source: 'live', model: 'old-judge', rubricVersion: '1.0', status: 'SKIPPED',
+    scores: null, verdict: 'UNJUDGED', defects: [] } as const;
+  const original = RunBatchSchema.parse({ ...common, batchId: 'existing-batch', createdAt: then, records: [
+    { execution: { status: 'SUCCESS', generationMs: 69_000 },
+      output: { image: { path: 'images/MT-01-output.png', captureMethod: 'download' } },
+      judge: { ...skipped, status: 'FAILED', errorCode: 'JUDGE_TIMEOUT' } },
+    { execution: { status: 'SUCCESS' }, output: { image: { path: 'images/MT-02-output.png', captureMethod: 'download' } },
+      judge: { ...skipped, status: 'SUCCESS', verdict: 'PASS', scores: goodScores } },
+    { execution: { status: 'BLOCKED', errorCode: 'QUOTA_EXHAUSTED' }, output: { image: null }, judge: skipped },
+  ].map((record, index) => ({ ...common, runId: `original-${index}`, caseId: `MT-0${index + 1}`,
+    attempt: 1, startedAt: then, durationMs: 70_000, input: { prompt: `样例 ${index + 1}` }, ...record })) });
+  const runsPath = join(batchDir, 'runs.json');
+  const reportPath = join(batchDir, 'index.html');
+  await writeFile(runsPath, JSON.stringify(original), 'utf8');
+  await writeFile(reportPath, '<title>重评前</title>', 'utf8');
+  const image = await readFile(join(assets, 'good.png'));
+  await writeFile(join(images, 'MT-01-output.png'), image);
+  await writeFile(join(images, 'MT-02-output.png'), image);
+
+  const updated = await rejudgeBatch(batchDir, { env: options.env });
+  assert.equal(updated.reportPath, reportPath);
+  assert.deepEqual(updated.batch.records[0]?.judge, { ...skipped, model: 'fixture-meitu-judge', status: 'SUCCESS',
+    scores: goodScores, verdict: 'PASS', summary: '本地样例通过。' });
+  assert.deepEqual(updated.batch.records.slice(1), original.records.slice(1));
+  assert.deepEqual(updated.batch.records[0]?.execution, original.records[0]?.execution);
+  assert.deepEqual(updated.batch.records[0]?.output, original.records[0]?.output);
+  assert.deepEqual(await readFile(join(images, 'MT-01-output.png')), image);
+  assert.deepEqual(RunBatchSchema.parse(JSON.parse(await readFile(runsPath, 'utf8'))), updated.batch);
+  const report = await readFile(reportPath, 'utf8');
+  assert.match(report, /本地样例通过。/);
+  assert.doesNotMatch(report, /JUDGE_TIMEOUT|重评前/);
+  assert.equal(vlm.requests.length, 1);
+  assert.deepEqual(await rejudgeBatch(batchDir, { env: {} }), updated);
+  assert.equal(vlm.requests.length, 1);
+
+  const forced = await rejudgeBatch(batchDir, { force: true, env: options.env });
+  assert.deepEqual(forced.batch.records.map(({ judge }) => [judge.status, judge.model]), [
+    ['SUCCESS', 'fixture-meitu-judge'], ['SUCCESS', 'fixture-meitu-judge'], ['SKIPPED', 'old-judge'],
+  ]);
+  assert.equal(vlm.requests.length, 3);
+  assert.deepEqual([visits.length, submissions.length, roboneoSubmissions.length], [0, 0, 0]);
 });
 
 test('Roboneo 超时只提交一次，预览、头像和模板都不触发裁判', { timeout: 30_000 }, async (t) => {

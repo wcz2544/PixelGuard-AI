@@ -15,6 +15,7 @@
     "lab": "tsx src/cli.ts lab",
     "login": "tsx src/cli.ts login",
     "real": "tsx src/cli.ts real",
+    "rejudge": "tsx src/cli.ts rejudge",
     "test": "node --import tsx --test tests/config.test.ts tests/contracts.test.ts tests/html-reporter.test.ts tests/secrets-check.test.ts tests/qwen-judge.test.ts tests/lab-live-mock.test.ts tests/meitu-adapter.test.ts",
     "test:smoke": "node --import tsx --test \"tests/lab-offline.test.ts\"",
     "secrets:check": "tsx scripts/secrets-check.ts",

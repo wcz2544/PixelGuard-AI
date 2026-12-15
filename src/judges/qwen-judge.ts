@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { readFile, realpath } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import type { Config } from '../config.js';
 import { DefectSchema, ScoresSchema, computeVerdict } from '../contracts.js';
@@ -31,7 +31,7 @@ export class QwenJudge implements ImageJudge {
   constructor(
     private readonly config: Config,
     private readonly batchDir: string,
-    private readonly timeoutMs = 60_000,
+    private readonly timeoutMs = 90_000,
   ) {}
 
   async judge({ input, image }: JudgeInput): Promise<VlmJudgeResult> {
@@ -40,11 +40,18 @@ export class QwenJudge implements ImageJudge {
 
     const content: UserContent[] = [{ type: 'text', text: '生成提示词：' + input.prompt }];
     try {
+      const batchDir = await realpath(this.batchDir);
       for (const [label, path] of [
         ['商品原图', input.imagePath], ['参考场景图', input.referenceImagePath], ['生成图', image.path],
       ] as const) {
         if (path === undefined) continue;
-        const data = await readFile(resolve(this.batchDir, path));
+        const file = await realpath(resolve(batchDir, path));
+        const fromBatch = relative(batchDir, file);
+        // 重评使用已有批次内的素材，拒绝通过相对路径或链接读取批次外文件。
+        if (!fromBatch || fromBatch === '..' || fromBatch.startsWith(`..${sep}`) || isAbsolute(fromBatch)) {
+          return this.failed('JUDGE_IMAGE_READ_ERROR');
+        }
+        const data = await readFile(file);
         content.push({ type: 'text', text: label }, {
           type: 'image_url', image_url: { url: 'data:image/png;base64,' + data.toString('base64') },
         });
@@ -66,6 +73,7 @@ export class QwenJudge implements ImageJudge {
         body: JSON.stringify({
           model: vlmJudgeModel,
           temperature: 0,
+          enable_thinking: false,
           response_format: { type: 'json_object' },
           messages: [{ role: 'system', content: rubric }, { role: 'user', content }],
         }),

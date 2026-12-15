@@ -10,6 +10,7 @@ interface ChatRequest {
   body: {
     model: string;
     temperature?: number;
+    enable_thinking?: boolean;
     response_format?: { type: string };
     messages: Array<{
       role: string;

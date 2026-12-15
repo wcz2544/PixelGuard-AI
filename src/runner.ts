@@ -10,7 +10,7 @@ import type { Mode, RunRecord, TargetAdapter, TestCase } from './contracts.js';
 import { QwenJudge } from './judges/qwen-judge.js';
 import { ReplayJudge } from './judges/replay-judge.js';
 import { HtmlReporter } from './report/html-reporter.js';
-import { JsonRunStore } from './storage/json-store.js';
+import { JsonRunStore, loadRunBatch, saveRunBatch } from './storage/json-store.js';
 import { LabAdapter } from './targets/lab-adapter.js';
 import { MeituAdapter } from './targets/meitu-adapter.js';
 import type { VisualLocator } from './targets/midscene-locator.js';
@@ -68,6 +68,21 @@ export async function runMeituReal(options: MeituRealOptions = {}) {
   return runBatch('real', batch, selected, new MeituAdapter({
     config, batchDir: batch.batchDir, headed, entryUrl, locate: visualLocator, generationTimeoutMs, pollIntervalMs,
   }), new QwenJudge(config, batch.batchDir));
+}
+
+export async function rejudgeBatch(batchDir: string, options: { force?: boolean; env?: NodeJS.ProcessEnv } = {}) {
+  const directory = resolve(batchDir);
+  const batch = await loadRunBatch(directory);
+  let judge: QwenJudge | undefined;
+  for (const record of batch.records) {
+    const { execution, input, output: { image } } = record;
+    if (execution.status !== 'SUCCESS' || !image || (!options.force && record.judge.status === 'SUCCESS')) continue;
+    judge ??= new QwenJudge(loadConfig(batch.mode === 'demo' ? 'lab' : batch.mode, options.env), directory);
+    record.judge = await judge.judge({ input, image });
+  }
+  await saveRunBatch(directory, batch);
+  const reportPath = await new HtmlReporter(directory).render(batch);
+  return { batch, reportPath };
 }
 
 async function runLabBatch(

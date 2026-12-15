@@ -47,8 +47,10 @@ const resultMedia = `${results}:is(img, canvas), ${results} :is(img, canvas)`;
 const roboneoForm = 'form.x-design-roboneo-chat-form';
 const roboneoTextbox = '[role="textbox"][contenteditable="true"]';
 const roboneoSend = 'button.x-design-roboneo-button-primary';
-const roboneoNonResults = `${roboneoForm}, header, nav, [role="navigation"], [role="banner"], `
-  + '[class*="template-list" i], [class*="template-card" i], [class*="template-recommend" i], [data-testid*="template" i]';
+const roboneoCleanImage = 'img.roboneo-ui-BaseMediaRenderer-image';
+const roboneoNonResults = 'form, header, nav, [role="navigation"], [role="banner"], '
+  + '[class*="template-list" i], [class*="template-card" i], [class*="template-recommend" i], [data-testid*="template" i], '
+  + '[class*="avatar" i], [data-testid*="avatar" i]';
 const roboneoMedia = `:is(img, canvas):not(:is(${roboneoNonResults})):not(:is(${roboneoNonResults}) *)`;
 const outsideEditor = ':not(:is([role="textbox"], [contenteditable="true"], [role="textbox"] *, [contenteditable="true"] *))';
 const roboneoMessages = `${outsideEditor}:not(:is(form, header, nav, form *, header *, nav *))`;
@@ -62,7 +64,9 @@ const stop = {
   generation: ['FAILED', 'GENERATION_FAILED'],
 } as const;
 type Stop = (typeof stop)[keyof typeof stop];
-type ResultCandidate = { index: number; type: 'img' | 'canvas'; signature: string };
+type ResultCandidate = { index: number; type: 'clean_img' | 'img' | 'canvas'; signature: string };
+type Capture = { bytes: Buffer; method: NonNullable<Outcome['output']['image']>['captureMethod'] };
+const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
 class AuthenticationRequired extends Error {}
 
@@ -90,13 +94,21 @@ async function authRequired(page: Page, roboneo = false): Promise<boolean> {
   return visible(auth).first().isVisible();
 }
 
-async function dismissAnnouncement(page: Page): Promise<void> {
-  const notice = visible(page.locator(dialogs)
-    .filter({ hasNotText: /登录|扫码|验证码|充值|付费|支付|购买|开通会员/ })
+async function dismissAnnouncement(page: Page, canvasTimeout?: number): Promise<void> {
+  const guide = page.locator(`${dialogs}, [role="tooltip"], [class*="popover" i], [class*="coachmark" i], [class*="tooltip" i]`)
+    .filter({ hasText: /快捷生成|功能(?:已)?上线|(?:新手|操作|功能|使用)引导|功能更新公告/ });
+  const notice = visible((canvasTimeout === undefined ? page.locator(dialogs) : guide)
+    .filter({ hasNotText: /登录|扫码|验证码|充值|付费|支付|购买|开通会员|权益不足|积分不足/ })
     .filter({ hasNot: page.locator('input[type="password"], input[autocomplete="one-time-code"], '
       + 'a[href*="login" i], a[href*="recharge" i], [data-testid="login-qr"]') }));
-  const dismiss = visible(notice.getByRole('button', { name: '我知道了', exact: true }));
-  if (await dismiss.count() === 1) await dismiss.click({ timeout: uiTimeoutMs });
+  const dismiss = visible(notice.getByRole('button', { name: canvasTimeout === undefined ? /^我知道了$/ : /^(我知道了|好的)$/ }));
+  if (await dismiss.count() === 1) {
+    try {
+      await dismiss.click({ timeout: canvasTimeout ?? uiTimeoutMs });
+    } catch (error) {
+      if (canvasTimeout === undefined || !(error instanceof errors.TimeoutError)) throw error;
+    }
+  }
 }
 
 async function generationStop(page: Page, roboneo = false): Promise<Stop | undefined> {
@@ -163,18 +175,22 @@ async function settledUploadSources(page: Page): Promise<Set<string>> {
   return oldSources;
 }
 
-async function resultCandidates(media: Locator, timeout: number, roboneo: boolean): Promise<ResultCandidate[]> {
-  const candidates = await media.evaluateAll((elements: (HTMLImageElement | HTMLCanvasElement)[], roboneo) => elements.flatMap<ResultCandidate>((element, index) => {
+async function resultCandidates(media: Locator, roboneo: boolean): Promise<ResultCandidate[]> {
+  return media.evaluateAll((elements: (HTMLImageElement | HTMLCanvasElement)[], { roboneo, cleanImage }) => elements.flatMap<ResultCandidate>((element, index) => {
     const box = element.getBoundingClientRect();
     const style = getComputedStyle(element);
     if (!box.width || !box.height || style.visibility !== 'visible' || style.opacity === '0') return [];
     if (roboneo && !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [];
     if (element instanceof HTMLImageElement) {
+      if (!element.complete || !element.currentSrc || (roboneo && /^MT-0[1-3]-(input|ref)\b/i.test(element.alt))) return [];
+      if (roboneo && element.matches(cleanImage)) {
+        return box.width >= 80 && element.naturalWidth >= 256 && element.naturalHeight >= 256
+          ? [{ index, type: 'clean_img', signature: element.currentSrc }] : [];
+      }
       const largeEnough = roboneo
         ? element.naturalWidth >= 400 && element.naturalHeight >= 400 && box.width >= 180 && box.height >= 180
         : element.naturalWidth >= 256;
-      return element.complete && largeEnough && element.currentSrc
-        ? [{ index, type: 'img' as const, signature: element.currentSrc }] : [];
+      return largeEnough ? [{ index, type: 'img', signature: element.currentSrc }] : [];
     }
     const minSize = roboneo ? 300 : 256;
     if (element.width < minSize || element.height < minSize || (roboneo && (box.width < minSize || box.height < minSize))) return [];
@@ -194,7 +210,10 @@ async function resultCandidates(media: Locator, timeout: number, roboneo: boolea
       if (!(error instanceof DOMException) || error.name !== 'SecurityError') throw error;
       return [{ index, type: 'canvas', signature: '' }];
     }
-  }), roboneo);
+  }), { roboneo, cleanImage: roboneoCleanImage });
+}
+
+async function resolveCanvasSignatures(media: Locator, candidates: ResultCandidate[], timeout: number): Promise<ResultCandidate[]> {
   // 跨源素材可能禁止读回 Canvas 像素，使用 Chromium 的元素截图比对画面。
   const deadline = performance.now() + timeout;
   for (const candidate of candidates) {
@@ -206,6 +225,84 @@ async function resultCandidates(media: Locator, timeout: number, roboneo: boolea
     }
   }
   return candidates.filter(({ signature }) => signature);
+}
+
+async function captureCleanImage(page: Page, element: Locator, source: string, deadline: number): Promise<Capture> {
+  const timeout = () => {
+    const remaining = Math.ceil(deadline - performance.now());
+    if (remaining <= 0) throw new errors.TimeoutError('成图捕获超时。');
+    return Math.min(uiTimeoutMs, remaining);
+  };
+  const url = new URL(source);
+  const currentPage = new URL(page.url());
+  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(currentPage.hostname);
+  const remoteImage = ['http:', 'https:'].includes(url.protocol) && (!local || url.origin === currentPage.origin);
+  if (remoteImage) {
+    try {
+      const response = await page.request.get(source, { timeout: timeout(), maxRedirects: 0 });
+      try {
+        if (response.ok()) {
+          const bytes = await response.body();
+          const png = bytes.subarray(0, pngSignature.length).equals(pngSignature);
+          // 先用 Chromium 解码校验。PNG 保留原始字节，其他格式按原始尺寸转为 PNG。
+          const converted = await element.evaluate(async (_node, { encoded, png }) => {
+            const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
+            const bitmap = await createImageBitmap(new Blob([bytes]));
+            try {
+              if (bitmap.width < 256 || bitmap.height < 256) throw new Error('下载图片尺寸不足。');
+              if (png) return null;
+              const canvas = document.createElement('canvas');
+              canvas.width = bitmap.width;
+              canvas.height = bitmap.height;
+              canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+              const data = canvas.toDataURL('image/png').split(',')[1];
+              if (!data) throw new Error('无法将下载图片编码为 PNG。');
+              return data;
+            } finally {
+              bitmap.close();
+            }
+          }, { encoded: bytes.toString('base64'), png }, { timeout: timeout() });
+          return { bytes: converted === null ? bytes : Buffer.from(converted, 'base64'), method: 'download' };
+        }
+      } finally {
+        await response.dispose();
+      }
+    } catch {
+      // CDN 鉴权或响应解码可能失败，继续从浏览器已显示的图像捕获。
+    }
+  }
+  try {
+    const data = await element.evaluate((image: HTMLImageElement, expected) => {
+      if (image.currentSrc !== expected) throw new Error('生成图来源已变更。');
+      // 只绘制原始图像像素，页面浮层不会进入成图。
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext('2d')!.drawImage(image, 0, 0);
+      return canvas.toDataURL('image/png').split(',')[1];
+    }, source, { timeout: timeout() });
+    if (!data) throw new Error('无法将生成图编码为 PNG。');
+    return { bytes: Buffer.from(data, 'base64'), method: 'element_screenshot' };
+  } catch (error) {
+    if (!remoteImage || !(error instanceof Error) || !/Tainted canvases|SecurityError/i.test(error.message)) throw error;
+  }
+  // 跨源图片可能无法读取 Canvas 像素。独立页只渲染原图，截取时没有工作台浮层。
+  const isolated = await page.context().newPage();
+  try {
+    await isolated.evaluate((src) => {
+      document.body.style.margin = '0';
+      const image = new Image();
+      image.src = src;
+      document.body.append(image);
+    }, source);
+    await isolated.waitForFunction(() => {
+      const image = document.images[0];
+      return image?.complete && image.naturalWidth >= 256 && image.naturalHeight >= 256;
+    }, undefined, { timeout: timeout() });
+    return { bytes: await isolated.locator('img').screenshot({ type: 'png', timeout: timeout() }), method: 'element_screenshot' };
+  } finally {
+    await isolated.close();
+  }
 }
 
 function failed(status: 'BLOCKED' | 'FAILED' | 'TIMEOUT', errorCode: string): Outcome {
@@ -231,7 +328,8 @@ async function generateOnce(
   }
   const media = page.locator(roboneo ? roboneoMedia : resultMedia);
   const baselineCanvases = roboneo ? page.locator('canvas') : media;
-  const oldCanvases = new Set((await resultCandidates(baselineCanvases, uiTimeoutMs, roboneo)).filter(({ type }) => type === 'canvas')
+  const baseline = (await resultCandidates(baselineCanvases, roboneo)).filter(({ type }) => type === 'canvas');
+  const oldCanvases = new Set((await resolveCanvasSignatures(baselineCanvases, baseline, uiTimeoutMs))
     .map(({ signature }) => signature));
   const preSubmitStop = await checkStop();
   if (preSubmitStop) return interrupted(preSubmitStop);
@@ -260,7 +358,9 @@ async function generateOnce(
     clickUnconfirmed = true;
   }
 
+  const key = ({ type, signature }: ResultCandidate) => `${type}:${signature}`;
   let previous = new Map<string, number>();
+  const failedSources = new Set<string>();
   let previousUrl = page.url();
   while (performance.now() < deadline) {
     try {
@@ -270,35 +370,66 @@ async function generateOnce(
       if (roboneo && new URL(url).origin !== origin) {
         return finish(failed('FAILED', 'MEITU_RESULT_CAPTURE_FAILED'));
       }
-      if (roboneo && url !== previousUrl) previous.clear();
+      if (roboneo && url !== previousUrl) {
+        previous.clear();
+        failedSources.clear();
+      }
       previousUrl = url;
       const remaining = deadline - performance.now();
       if (remaining <= 0) break;
-      const candidates = (await resultCandidates(media, remaining, roboneo))
-        .filter(({ type, signature }) => !(type === 'img' ? oldSources : oldCanvases).has(signature));
+      const observed = await resultCandidates(media, roboneo);
+      const newImages = observed.filter(({ type, signature }) => type !== 'canvas'
+        && !oldSources.has(signature) && !failedSources.has(signature));
+      const cleanImages = newImages.filter(({ type }) => type === 'clean_img');
+      const canvases = observed.filter(({ type, signature }) => type === 'canvas' && !oldCanvases.has(signature));
+      let candidates = newImages;
+      if (!roboneo || newImages.length === 0) {
+        if (roboneo && canvases.length) {
+          // 在画布取样前处理引导层，跨源画布的签名来自截图。
+          await dismissAnnouncement(page, Math.max(1, Math.min(1000, Math.ceil(deadline - performance.now()))));
+        }
+        const resolved = await resolveCanvasSignatures(media, canvases, deadline - performance.now());
+        candidates = [...newImages, ...resolved.filter(({ signature }) => !oldCanvases.has(signature))];
+        if (!roboneo) candidates.sort((a, b) => a.index - b.index);
+      }
       const observedAt = performance.now();
-      const candidate = candidates.find(({ type, signature }) => {
-        const firstSeen = previous.get(signature);
+      const candidate = (cleanImages.length ? cleanImages : candidates).find((item) => {
+        const firstSeen = previous.get(key(item));
         return roboneo ? firstSeen !== undefined && observedAt - firstSeen >= roboneoResultStableMs
-          : type === 'img' || firstSeen !== undefined;
+          : item.type === 'img' || firstSeen !== undefined;
       });
       const captureBudget = deadline - performance.now();
       if (candidate && captureBudget > 0) {
-        const image = await media.nth(candidate.index).screenshot({ type: 'png', timeout: Math.ceil(captureBudget) });
+        const element = media.nth(candidate.index);
+        let capture: Capture;
+        if (candidate.type === 'clean_img') {
+          try {
+            capture = await captureCleanImage(page, element, candidate.signature, deadline);
+          } catch (error) {
+            if (page.isClosed()) throw error;
+            // 保持同一次提交，下一轮仍可选其他生成图或画布。
+            failedSources.add(candidate.signature);
+            continue;
+          }
+        } else {
+          capture = { bytes: await element.screenshot({ type: 'png', timeout: Math.ceil(captureBudget) }),
+            method: candidate.type === 'canvas' ? 'canvas_screenshot' : 'element_screenshot' };
+        }
         const checkBudget = deadline - performance.now();
         if (checkBudget <= 0) break;
-        const afterward = (await resultCandidates(media, checkBudget, roboneo)).find(({ index }) => index === candidate.index);
+        const matching = (await resultCandidates(media, roboneo)).filter(({ index }) => index === candidate.index);
+        const [afterward] = await resolveCanvasSignatures(media, matching, checkBudget);
         if (afterward?.signature === candidate.signature && afterward.type === candidate.type && (!roboneo || page.url() === url)) {
           const stop = await checkStop();
           if (stop) return finish(interrupted(stop));
           const path = `images/${caseId}-output.png`;
-          await writeFile(join(batchDir, path), image);
+          await writeFile(join(batchDir, path), capture.bytes);
           return finish({ execution: { status: 'SUCCESS' }, output: { image: {
-            path, captureMethod: candidate.type === 'img' ? 'element_screenshot' : 'canvas_screenshot',
+            path, captureMethod: capture.method,
           } } });
         }
       }
-      previous = new Map(candidates.map(({ signature }) => [signature, previous.get(signature) ?? observedAt]));
+      previous = new Map(candidates.map((item) => [key(item), previous.get(key(item)) ?? observedAt]));
     } catch (error) {
       if (error instanceof errors.TimeoutError && !roboneo) break;
       // 同域跳转可能销毁本轮读 DOM 的执行上下文，下一轮重新取样。
@@ -312,7 +443,7 @@ async function generateOnce(
     const wait = deadline - performance.now();
     if (wait > 0) await delay(Math.min(pollIntervalMs, wait));
   }
-  return finish(failed('TIMEOUT', 'GENERATION_TIMEOUT'));
+  return finish(failedSources.size ? failed('FAILED', 'MEITU_RESULT_CAPTURE_FAILED') : failed('TIMEOUT', 'GENERATION_TIMEOUT'));
 }
 
 export class MeituAdapter implements TargetAdapter {
