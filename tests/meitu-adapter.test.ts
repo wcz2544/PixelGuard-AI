@@ -87,6 +87,125 @@ const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>本
   };
 </script></html>`;
 
+const roboneoHtml = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>本地 Roboneo 测试页</title>
+<style>
+  [hidden], input[type=file] { display: none; }
+  [contenteditable] { min-height: 30px; }
+  img, canvas { width: 320px; height: 320px; }
+  .preview, .avatar { width: 48px; height: 48px; }
+  .answer { width: 420px; height: 380px; }
+</style>
+<nav></nav><section class="x-design-template-list"><img src="/asset/old.png" alt="已有模板"></section>
+<article>生成失败时，可以修改需求。请遵守敏感内容使用说明。</article>
+<section id="conversation"></section>
+<button id="unrelated">我知道了</button>
+<dialog id="notice"><p>设计室功能更新公告</p><button>我知道了</button></dialog>
+<form class="x-design-roboneo-chat-form" hidden>
+  <input type="file" id="unused">
+  <input type="file" class="x-design-roboneo-file-input" multiple accept="image/png,image/jpeg">
+  <div role="textbox" contenteditable="true" data-placeholder="请输入你的设计需求"></div>
+  <p>请避免输入敏感内容。如果生成失败，可修改需求。</p>
+  <button class="x-design-roboneo-button-primary" disabled>发送</button>
+</form>
+<script>
+  const fault = new URLSearchParams(location.search).get('fault');
+  const form = document.querySelector('form');
+  const notice = document.querySelector('#notice');
+  const editor = form.querySelector('[contenteditable]');
+  const send = form.querySelector('button');
+  const file = form.querySelector('.x-design-roboneo-file-input');
+  const conversation = document.querySelector('#conversation');
+  const previews = [];
+  let files = [];
+  let prompt = '';
+  let latePreview;
+  const addImage = (src, parent = conversation, className = '') => {
+    const image = new Image();
+    image.className = className;
+    image.src = src;
+    parent.append(image);
+    return image;
+  };
+  const dataUrl = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  const trap = () => fetch('/unexpected-click', { method: 'POST' });
+  document.querySelector('#unrelated').onclick = trap;
+  notice.querySelector('button').onclick = () => {
+    notice.close();
+    document.body.dataset.noticeClosed = 'yes';
+  };
+  if (fault === 'login-dialog') {
+    notice.innerHTML = '<p>请先登录</p><button>我知道了</button><button>登录</button><button>充值</button>';
+    for (const button of notice.querySelectorAll('button')) button.onclick = trap;
+  }
+  const paint = (canvas, color) => {
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'white'; ctx.fillRect(0, 0, 320, 320);
+    ctx.fillStyle = color; ctx.fillRect(30, 40, 180, 180);
+  };
+  if (location.pathname === '/chat/mock') {
+    addImage(sessionStorage.getItem('reference'), conversation);
+    setTimeout(() => addImage('/asset/final.png', conversation, 'answer'), 360);
+  } else {
+    setTimeout(() => { form.hidden = false; notice.showModal(); }, 120);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 320;
+    conversation.append(canvas);
+    paint(canvas, 'gray');
+    file.onchange = async () => {
+      files = Array.from(file.files);
+      const sources = await Promise.all(files.map((item, index) => index === 0 ? URL.createObjectURL(item) : dataUrl(item)));
+      setTimeout(() => {
+        for (const source of sources) previews.push(addImage(source, form, 'preview'));
+      }, 180);
+    };
+    editor.oninput = () => {
+      prompt = editor.textContent;
+      if (prompt.trim() && !latePreview) latePreview = addImage('/asset/late-preview.png', form, 'preview');
+      send.disabled = !prompt.trim() || previews.length !== files.length || files.length === 0;
+    };
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      document.body.dataset.submitted = 'yes';
+      await fetch('/roboneo-submit', { method: 'POST', body: JSON.stringify({
+        files: files.map(({ name }) => name), prompt, noticeClosed: document.body.dataset.noticeClosed,
+      }) });
+      const message = { expired: '登录已过期，请先登录', quota: '生成权益不足', content: '包含敏感内容', failed: '未能生成图片' }[fault];
+      if (message) {
+        const alert = document.createElement('p');
+        alert.setAttribute('role', 'alert');
+        alert.textContent = message;
+        (fault === 'quota' ? form : conversation).append(alert);
+        return;
+      }
+      if (previews.length === 2) {
+        sessionStorage.setItem('reference', previews[1].src);
+        location.href = '/chat/mock';
+        return;
+      }
+      // 提交后对话区会重用上传图，可能放大到符合结果图阈值。
+      for (const preview of [...previews, latePreview]) addImage(preview.src);
+      addImage('/asset/avatar.png', conversation, 'avatar');
+      addImage('/thumbnail.svg');
+      addImage('/asset/nav.png', document.querySelector('nav'));
+      addImage('/asset/template.png', document.querySelector('.x-design-template-list'));
+      if (fault === 'timeout') return;
+      if (files[0].name.startsWith('MT-02')) {
+        setTimeout(() => paint(canvas, 'blue'), 120);
+        setTimeout(() => paint(canvas, 'orange'), 550);
+      } else {
+        const draft = addImage('/asset/draft.png');
+        setTimeout(() => draft.remove(), 850);
+        setTimeout(() => addImage('/asset/final.png', conversation, 'answer'), 360);
+      }
+    };
+  }
+</script></html>`;
+
 interface Submission {
   mode: string;
   fault: string | null;
@@ -97,26 +216,39 @@ interface Submission {
   prompt: string;
 }
 
+interface RoboneoSubmission {
+  files: string[];
+  prompt: string;
+  noticeClosed: string;
+}
+
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'PixelGuard Meitu（离线验证） '));
   t.after(() => rm(root, { recursive: true, force: true }));
   const good = await readFile(join(assets, 'good.png'));
   const input = await readFile(join(assets, 'input.png'));
   const submissions: Submission[] = [];
+  const roboneoSubmissions: RoboneoSubmission[] = [];
   const visits: string[] = [];
+  const unexpectedClicks: string[] = [];
   const target = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
-    if (url.pathname === '/submit' && request.method === 'POST') {
+    if (request.method === 'POST' && (url.pathname === '/submit' || url.pathname === '/roboneo-submit')) {
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(chunk);
-      submissions.push(JSON.parse(Buffer.concat(chunks).toString('utf8')) as Submission);
+      const payload: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (url.pathname === '/submit') submissions.push(payload as Submission);
+      else roboneoSubmissions.push(payload as RoboneoSubmission);
+      response.writeHead(204).end();
+    } else if (url.pathname === '/unexpected-click' && request.method === 'POST') {
+      unexpectedClicks.push(url.pathname);
       response.writeHead(204).end();
     } else if (url.pathname === '/thumbnail.svg') {
       response.writeHead(200, { 'Content-Type': 'image/svg+xml' })
         .end('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="red"/></svg>');
     } else if (url.pathname.startsWith('/asset/')) {
       response.writeHead(200, { 'Content-Type': 'image/png' }).end(url.pathname === '/asset/old.png' ? input : good);
-    } else if (url.pathname === '/') {
+    } else if (url.pathname === '/' || url.pathname === '/chat/mock') {
       visits.push(url.pathname);
       const loggedIn = request.headers.cookie?.includes(`${cookieName}=${cookieValue}`);
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -125,6 +257,8 @@ async function fixture(t: TestContext) {
         response.end('<!doctype html><meta charset="utf-8"><section role="dialog">请先登录 · 扫码登录</section>');
       } else if (fault === 'qr') {
         response.end('<!doctype html><meta charset="utf-8"><img alt="微信登录二维码" src="/thumbnail.svg" width="128" height="128">');
+      } else if (url.searchParams.has('roboneo') || url.pathname === '/chat/mock') {
+        response.end(roboneoHtml);
       } else {
         response.end(html);
       }
@@ -157,7 +291,22 @@ async function fixture(t: TestContext) {
     visualCalls.push({ page, description });
     assert.equal(await page.locator('body').getAttribute('data-submitted'), null);
     if (description.includes('工作台')) await page.locator('#portal').click();
-    else if (description.includes('参考场景图')) await page.locator('#upload-reference').click();
+    else if (description.includes('参考场景图')) {
+      if (new URL(page.url()).searchParams.get('fault') === 'slow-chooser') {
+        await new Promise<void>((resolve) => setTimeout(resolve, 5200));
+      }
+      await page.locator('#upload-reference').click();
+    } else if (description === '点击页面中央的「请输入你的设计需求」输入框区域') {
+      const previews = page.locator('form img.preview');
+      const count = await page.locator('input.x-design-roboneo-file-input')
+        .evaluate((input: HTMLInputElement) => input.files?.length);
+      assert.ok(count && count > 0);
+      assert.equal(await previews.count(), count);
+      assert.equal(await page.locator('#notice').isVisible(), false);
+      if (count === 2) await page.getByRole('textbox').click();
+      // 单图用例模拟视觉定位未聚焦，并移除原预览，检验第一次快照仍可排除原图。
+      else await previews.evaluateAll((nodes) => nodes.forEach((node) => node.remove()));
+    }
     else assert.fail(`没有相应的 Mock 视觉控件 ${description}`);
     return { reportPath };
   };
@@ -170,7 +319,7 @@ async function fixture(t: TestContext) {
       MIDSCENE_RUN_DIR: join(root, 'private-midscene'), LOCALAPPDATA: root,
     },
   };
-  return { root, options, submissions, visits, visualCalls, vlm, reportPath };
+  return { root, options, submissions, roboneoSubmissions, unexpectedClicks, visits, visualCalls, vlm, reportPath };
 }
 
 test('美图缺失登录态时给出中文扫码指引，浏览器和裁判均无请求', async (t) => {
@@ -257,6 +406,88 @@ test('美图登录、合规、额度和生成异常映射，所有已提交用�
     assert.equal(visualCalls.length - previousVisualCalls, expectedSubmissions);
   }
   assert.ok(visualCalls.every(({ page }) => page.isClosed()));
+});
+
+test('Roboneo 单图、双图与画布离线成图，每个用例只视觉聚焦和提交一次', { timeout: 60_000 }, async (t) => {
+  const { options, submissions, roboneoSubmissions, visits, visualCalls, vlm, reportPath } = await fixture(t);
+  const result = await runMeituReal({ ...options, all: true, generationTimeoutMs: 8000,
+    entryUrl: `${options.env.MEITU_ENTRY_URL}?roboneo=1` });
+  assert.deepEqual(result.batch.records.map(({ caseId, execution, output, judge, midsceneReportPath }) => [
+    caseId, execution.status, execution.locator, execution.fallbackUsed, output.image?.captureMethod, judge.verdict,
+    midsceneReportPath,
+  ]), [
+    ['MT-01', 'SUCCESS', 'midscene', true, 'element_screenshot', 'PASS', reportPath],
+    ['MT-02', 'SUCCESS', 'midscene', true, 'canvas_screenshot', 'PASS', reportPath],
+    ['MT-03', 'SUCCESS', 'midscene', true, 'element_screenshot', 'PASS', reportPath],
+  ]);
+  assert.equal(submissions.length, 0);
+  assert.deepEqual(roboneoSubmissions.map(({ files, noticeClosed }) => [files, noticeClosed]), [
+    [['MT-01-input.png'], 'yes'],
+    [['MT-02-input.png'], 'yes'],
+    [['MT-03-input.png', 'MT-03-ref.png'], 'yes'],
+  ]);
+  assert.equal(visualCalls.length, 3);
+  assert.ok(visualCalls.every(({ description, page }) => (
+    description === '点击页面中央的「请输入你的设计需求」输入框区域' && page.isClosed()
+  )));
+  assert.ok(visits.includes('/chat/mock'));
+  assert.equal(vlm.requests.length, 3);
+  for (const [index, record] of result.batch.records.entries()) {
+    const submission = roboneoSubmissions[index];
+    assert.ok(submission);
+    const referenceHint = record.caseId === 'MT-03' ? ' 第一张上传图是商品原图，第二张是参考场景图。' : '';
+    assert.equal(submission.prompt, `${record.input.prompt}${referenceHint} 请直接生成 1 张高清商品图，不要生成多张套图。`);
+    assert.equal(record.output.image?.path, `images/${record.caseId}-output.png`);
+    const png = await readFile(join(options.runsDir, result.batch.batchId, record.output.image.path));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], record.caseId === 'MT-02' ? [320, 320] : [420, 380]);
+  }
+  const referenceContent = vlm.requests.at(-1)?.body.messages[1]?.content;
+  assert.ok(Array.isArray(referenceContent));
+  assert.deepEqual(referenceContent.filter(({ type }) => type === 'text').slice(1).map(({ text }) => text), [
+    '商品原图', '参考场景图', '生成图',
+  ]);
+});
+
+test('Roboneo 超时只提交一次，预览、头像和模板都不触发裁判', { timeout: 30_000 }, async (t) => {
+  const { options, roboneoSubmissions, visualCalls, vlm, unexpectedClicks } = await fixture(t);
+  const { batch } = await runMeituReal({ ...options, entryUrl: `${options.env.MEITU_ENTRY_URL}?roboneo=1&fault=timeout` });
+  assert.deepEqual(batch.records.map(({ execution, output, judge }) => [
+    execution.status, execution.errorCode, output.image, judge.status,
+  ]), [['TIMEOUT', 'GENERATION_TIMEOUT', null, 'SKIPPED']]);
+  assert.equal(roboneoSubmissions.length, 1);
+  assert.equal(visualCalls.length, 1);
+  assert.equal(vlm.requests.length, 0);
+  assert.deepEqual(unexpectedClicks, []);
+});
+
+test('Roboneo 识别登录弹窗和生成中断提示', { timeout: 60_000 }, async (t) => {
+  const { options, roboneoSubmissions, visualCalls, vlm, unexpectedClicks } = await fixture(t);
+  for (const [fault, status, code] of [
+    ['login-dialog', 'BLOCKED', 'AUTH_REQUIRED'], ['expired', 'BLOCKED', 'AUTH_REQUIRED'],
+    ['quota', 'BLOCKED', 'QUOTA_EXHAUSTED'], ['content', 'BLOCKED', 'CONTENT_BLOCKED'],
+    ['failed', 'FAILED', 'GENERATION_FAILED'],
+  ] as const) {
+    const before = roboneoSubmissions.length;
+    const { batch } = await runMeituReal({ ...options,
+      entryUrl: `${options.env.MEITU_ENTRY_URL}?roboneo=1&fault=${fault}` });
+    assert.deepEqual(batch.records.map(({ execution, output, judge }) => [
+      execution.status, execution.errorCode, output.image, judge.status,
+    ]), [[status, code, null, 'SKIPPED']]);
+    assert.equal(roboneoSubmissions.length - before, fault === 'login-dialog' ? 0 : 1);
+  }
+  assert.equal(visualCalls.length, 4);
+  assert.equal(vlm.requests.length, 0);
+  assert.deepEqual(unexpectedClicks, []);
+});
+
+test('旧工作台文件选择器能等待超过五秒的视觉定位', { timeout: 30_000 }, async (t) => {
+  const { options, submissions, visualCalls } = await fixture(t);
+  const { batch } = await runMeituReal({ ...options, caseIds: ['MT-03'],
+    entryUrl: `${options.env.MEITU_ENTRY_URL}?fault=slow-chooser` });
+  assert.equal(batch.records[0]?.execution.status, 'SUCCESS');
+  assert.equal(submissions.length, 1);
+  assert.equal(submissions[0]?.reference, 'MT-03-ref.png');
+  assert.equal(visualCalls.length, 2);
 });
 
 test('美图专用持久化配置可复用本地会话', { timeout: 30_000 }, async (t) => {

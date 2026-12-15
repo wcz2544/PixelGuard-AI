@@ -27,6 +27,11 @@ interface MeituAdapterOptions {
 const assets = fileURLToPath(new URL('../../lab/assets/', import.meta.url));
 const uiTimeoutMs = 5000;
 const navigationTimeoutMs = 30_000;
+const fileChooserTimeoutMs = 45_000;
+const entryRenderTimeoutMs = 10_000;
+const uploadPreviewTimeoutMs = 10_000;
+const uploadPreviewQuietMs = 2000;
+const roboneoResultStableMs = 1500;
 const modeLabels = {
   solid_color: ['纯色背景', /^(纯色背景|纯色|换背景)$/],
   text_scene: ['文字生场景', /^(文字生场景|文字描述|文本生场景)$/],
@@ -39,6 +44,15 @@ const referenceInput = 'input[type="file"]:is([name="reference"], [aria-label*="
 const results = ':is([data-testid*="result" i], [id*="result" i], [aria-label*="结果"], [aria-label*="生成图"], '
   + '[class*="generation-result" i], [class*="result-image" i])';
 const resultMedia = `${results}:is(img, canvas), ${results} :is(img, canvas)`;
+const roboneoForm = 'form.x-design-roboneo-chat-form';
+const roboneoTextbox = '[role="textbox"][contenteditable="true"]';
+const roboneoSend = 'button.x-design-roboneo-button-primary';
+const roboneoNonResults = `${roboneoForm}, header, nav, [role="navigation"], [role="banner"], `
+  + '[class*="template-list" i], [class*="template-card" i], [class*="template-recommend" i], [data-testid*="template" i]';
+const roboneoMedia = `:is(img, canvas):not(:is(${roboneoNonResults})):not(:is(${roboneoNonResults}) *)`;
+const outsideEditor = ':not(:is([role="textbox"], [contenteditable="true"], [role="textbox"] *, [contenteditable="true"] *))';
+const roboneoMessages = `${outsideEditor}:not(:is(form, header, nav, form *, header *, nav *))`;
+const dialogs = '[role="dialog"], [aria-modal="true"], dialog[open]';
 
 type Outcome = Pick<ExecutionResult, 'execution' | 'output'>;
 const stop = {
@@ -61,27 +75,53 @@ function visible(locator: Locator): Locator {
   return locator.filter({ visible: true });
 }
 
-async function authRequired(page: Page): Promise<boolean> {
+async function authRequired(page: Page, roboneo = false): Promise<boolean> {
   const url = new URL(page.url());
   if (/(?:^|\/)(?:login|sign[-_]?in|passport|oauth|sso)(?:[/.]|$)/i.test(url.pathname)
     || /^(?:passport|login|auth|sso)\./i.test(url.hostname)) return true;
-  const dialog = page.locator('[role="dialog"], [aria-modal="true"], dialog[open], [data-testid="login-modal"]');
+  const dialog = page.locator(`${dialogs}, [data-testid="login-modal"]`);
   const loginFields = page.locator('input[type="password"], input[autocomplete="one-time-code"], '
     + 'img[alt*="登录"][alt*="二维码"], img[aria-label*="扫码登录"], [data-testid="login-qr"]');
-  const auth = dialog.filter({ hasText: /登录|扫码|验证码/ }).or(loginFields).or(page.getByText(
+  const message = page.getByText(
     /请先登录|请登录后|登录(?:已)?(?:过期|失效)|扫码登录|登录后继续|账号登录|手机号登录/,
-  ));
+  );
+  const auth = dialog.filter({ hasText: /登录|扫码|验证码/ }).or(loginFields)
+    .or(roboneo ? page.locator(roboneoMessages).and(message) : message);
   return visible(auth).first().isVisible();
 }
 
-async function generationStop(page: Page): Promise<Stop | undefined> {
-  if (await authRequired(page)) return stop.auth;
+async function dismissAnnouncement(page: Page): Promise<void> {
+  const notice = visible(page.locator(dialogs)
+    .filter({ hasNotText: /登录|扫码|验证码|充值|付费|支付|购买|开通会员/ })
+    .filter({ hasNot: page.locator('input[type="password"], input[autocomplete="one-time-code"], '
+      + 'a[href*="login" i], a[href*="recharge" i], [data-testid="login-qr"]') }));
+  const dismiss = visible(notice.getByRole('button', { name: '我知道了', exact: true }));
+  if (await dismiss.count() === 1) await dismiss.click({ timeout: uiTimeoutMs });
+}
+
+async function generationStop(page: Page, roboneo = false): Promise<Stop | undefined> {
+  if (await authRequired(page, roboneo)) return stop.auth;
   for (const [pattern, result] of [
     [/额度不足|权益不足|积分不足|次数不足|余额不足|次数(?:已)?用完|达到.{0,8}上限/, stop.quota],
     [/内容不合规|内容违规|合规拦截|审核不通过|不符合.{0,8}规范|敏感内容/, stop.content],
     [/生成失败|生成出错|创作失败|未能生成/, stop.generation],
   ] as const) {
-    if (await visible(page.getByText(pattern)).first().isVisible()) return result;
+    const message = page.getByText(pattern);
+    if (!roboneo) {
+      if (await visible(message).first().isVisible()) return result;
+      continue;
+    }
+    // 欢迎文案也可能提及敏感内容。普通对话区域只匹配明确的失败语句。
+    const scope = page.locator(roboneoMessages);
+    const notice = page.locator(':is([role="alert"], [role="status"], [aria-live="assertive"], '
+      + '[class*="toast" i], [class*="error-message" i], [role="dialog"], [aria-modal="true"])');
+    const reported = page.locator(outsideEditor).and(message).and(notice.or(notice.locator('*')));
+    const directPattern = pattern.source.replace('|敏感内容', '|(?:检测到|包含)敏感内容');
+    const direct = scope.and(page.getByText(new RegExp(
+      `^(?:(?:很)?抱歉[，,！!\\s]*)?(?:当前|本次|生成|您的(?:请求|提示词|图片))?(?:${directPattern})`
+      + '(?:图片|商品图|结果)?(?:[，,：:\\s]+(?:请|无法|暂时|因此)[^。！？!?]*)?[。！？!?]?$',
+    )));
+    if (await visible(reported.or(direct)).first().isVisible()) return result;
   }
   return undefined;
 }
@@ -92,22 +132,52 @@ async function knownInput(primary: Locator, fallback?: Locator): Promise<Locator
   return undefined;
 }
 
-async function snapshotSources(page: Page): Promise<Set<string>> {
-  return new Set(await page.locator('img').evaluateAll((images: HTMLImageElement[]) => (
-    images.flatMap((image) => [image.currentSrc, image.src]).filter(Boolean)
-  )));
+async function snapshotSources(page: Page, roboneo = false): Promise<Set<string>> {
+  return new Set(await page.locator(roboneo ? 'img, picture source, [style*="blob:"], [style*="data:image/"]' : 'img')
+    .evaluateAll((elements: HTMLElement[]) => elements.flatMap((element) => {
+      const sources = element instanceof HTMLImageElement ? [element.currentSrc, element.src] : [];
+      for (const match of (element.getAttribute('srcset') ?? '').matchAll(/(?:blob:|data:image\/)[^\s]+/g)) {
+        sources.push(match[0].replace(/,+$/, ''));
+      }
+      for (const match of element.style.backgroundImage.matchAll(/url\(["']?((?:blob:|data:image\/)[^"')]+)["']?\)/g)) {
+        if (match[1]) sources.push(match[1]);
+      }
+      return sources.filter(Boolean);
+    })));
 }
 
-async function resultCandidates(media: Locator, timeout: number): Promise<ResultCandidate[]> {
-  const candidates = await media.evaluateAll((elements: (HTMLImageElement | HTMLCanvasElement)[]) => elements.flatMap<ResultCandidate>((element, index) => {
+async function settledUploadSources(page: Page): Promise<Set<string>> {
+  const deadline = performance.now() + uploadPreviewTimeoutMs;
+  const oldSources = new Set<string>();
+  let previous = new Set<string>();
+  let quietSince = performance.now();
+  while (performance.now() < deadline) {
+    const current = await snapshotSources(page, true);
+    for (const src of current) oldSources.add(src);
+    const now = performance.now();
+    if (current.size !== previous.size || [...current].some((src) => !previous.has(src))) quietSince = now;
+    if (now - quietSince >= uploadPreviewQuietMs || now >= deadline) break;
+    previous = current;
+    await delay(Math.min(200, deadline - now));
+  }
+  return oldSources;
+}
+
+async function resultCandidates(media: Locator, timeout: number, roboneo: boolean): Promise<ResultCandidate[]> {
+  const candidates = await media.evaluateAll((elements: (HTMLImageElement | HTMLCanvasElement)[], roboneo) => elements.flatMap<ResultCandidate>((element, index) => {
     const box = element.getBoundingClientRect();
     const style = getComputedStyle(element);
     if (!box.width || !box.height || style.visibility !== 'visible' || style.opacity === '0') return [];
+    if (roboneo && !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [];
     if (element instanceof HTMLImageElement) {
-      return element.complete && element.naturalWidth >= 256 && element.currentSrc
+      const largeEnough = roboneo
+        ? element.naturalWidth >= 400 && element.naturalHeight >= 400 && box.width >= 180 && box.height >= 180
+        : element.naturalWidth >= 256;
+      return element.complete && largeEnough && element.currentSrc
         ? [{ index, type: 'img' as const, signature: element.currentSrc }] : [];
     }
-    if (element.width < 256 || element.height < 256) return [];
+    const minSize = roboneo ? 300 : 256;
+    if (element.width < minSize || element.height < minSize || (roboneo && (box.width < minSize || box.height < minSize))) return [];
     const sample = document.createElement('canvas');
     sample.width = sample.height = 24;
     const context = sample.getContext('2d');
@@ -124,7 +194,7 @@ async function resultCandidates(media: Locator, timeout: number): Promise<Result
       if (!(error instanceof DOMException) || error.name !== 'SecurityError') throw error;
       return [{ index, type: 'canvas', signature: '' }];
     }
-  }));
+  }), roboneo);
   // 跨源素材可能禁止读回 Canvas 像素，使用 Chromium 的元素截图比对画面。
   const deadline = performance.now() + timeout;
   for (const candidate of candidates) {
@@ -146,22 +216,30 @@ const interrupted = ([status, code]: Stop) => failed(status, code);
 
 async function generateOnce(
   page: Page, batchDir: string, caseId: string, generationTimeoutMs: number, pollIntervalMs: number,
+  uploadSources?: Set<string>,
 ): Promise<Outcome> {
-  const generate = visible(page.getByRole('button', { name: /^(开始生成|立即生成|生成商品图|生成)$/ }));
+  const roboneo = uploadSources !== undefined;
+  const generate = visible(roboneo ? page.locator(`${roboneoForm} ${roboneoSend}`)
+    : page.getByRole('button', { name: /^(开始生成|立即生成|生成商品图|生成)$/ }));
+  const checkStop = () => generationStop(page, roboneo);
   try {
     await generate.click({ trial: true, timeout: uiTimeoutMs });
   } catch (error) {
-    const status = await generationStop(page);
+    const status = await checkStop();
     if (status) return interrupted(status);
     throw error;
   }
-  const oldSources = await snapshotSources(page);
-  const media = page.locator(resultMedia);
-  const oldCanvases = new Set((await resultCandidates(media, uiTimeoutMs)).filter(({ type }) => type === 'canvas')
+  const media = page.locator(roboneo ? roboneoMedia : resultMedia);
+  const baselineCanvases = roboneo ? page.locator('canvas') : media;
+  const oldCanvases = new Set((await resultCandidates(baselineCanvases, uiTimeoutMs, roboneo)).filter(({ type }) => type === 'canvas')
     .map(({ signature }) => signature));
-  const preSubmitStop = await generationStop(page);
+  const preSubmitStop = await checkStop();
   if (preSubmitStop) return interrupted(preSubmitStop);
+  // 聚焦和输入期间可能又渲染了预览，提交前补录最新地址。
+  const oldSources = await snapshotSources(page, roboneo);
+  if (uploadSources) for (const src of uploadSources) oldSources.add(src);
 
+  const origin = new URL(page.url()).origin;
   let submitted = false;
   const submit = async () => {
     if (submitted) throw new Error('本次用例已提交。');
@@ -182,24 +260,36 @@ async function generateOnce(
     clickUnconfirmed = true;
   }
 
-  let previousCanvas = new Set<string>();
-  try {
-    while (performance.now() < deadline) {
-      const status = await generationStop(page);
+  let previous = new Map<string, number>();
+  let previousUrl = page.url();
+  while (performance.now() < deadline) {
+    try {
+      const status = await checkStop();
       if (status) return finish(interrupted(status));
+      const url = page.url();
+      if (roboneo && new URL(url).origin !== origin) {
+        return finish(failed('FAILED', 'MEITU_RESULT_CAPTURE_FAILED'));
+      }
+      if (roboneo && url !== previousUrl) previous.clear();
+      previousUrl = url;
       const remaining = deadline - performance.now();
       if (remaining <= 0) break;
-      const candidates = await resultCandidates(media, remaining);
-      const candidate = candidates.find(({ type, signature }) => type === 'img'
-        ? !oldSources.has(signature) : !oldCanvases.has(signature) && previousCanvas.has(signature));
+      const candidates = (await resultCandidates(media, remaining, roboneo))
+        .filter(({ type, signature }) => !(type === 'img' ? oldSources : oldCanvases).has(signature));
+      const observedAt = performance.now();
+      const candidate = candidates.find(({ type, signature }) => {
+        const firstSeen = previous.get(signature);
+        return roboneo ? firstSeen !== undefined && observedAt - firstSeen >= roboneoResultStableMs
+          : type === 'img' || firstSeen !== undefined;
+      });
       const captureBudget = deadline - performance.now();
       if (candidate && captureBudget > 0) {
         const image = await media.nth(candidate.index).screenshot({ type: 'png', timeout: Math.ceil(captureBudget) });
         const checkBudget = deadline - performance.now();
         if (checkBudget <= 0) break;
-        const afterward = (await resultCandidates(media, checkBudget)).find(({ index }) => index === candidate.index);
-        if (afterward?.signature === candidate.signature && afterward.type === candidate.type) {
-          const stop = await generationStop(page);
+        const afterward = (await resultCandidates(media, checkBudget, roboneo)).find(({ index }) => index === candidate.index);
+        if (afterward?.signature === candidate.signature && afterward.type === candidate.type && (!roboneo || page.url() === url)) {
+          const stop = await checkStop();
           if (stop) return finish(interrupted(stop));
           const path = `images/${caseId}-output.png`;
           await writeFile(join(batchDir, path), image);
@@ -208,14 +298,19 @@ async function generateOnce(
           } } });
         }
       }
-      previousCanvas = new Set(candidates.filter(({ type }) => type === 'canvas').map(({ signature }) => signature));
-      const wait = deadline - performance.now();
-      if (wait > 0) await delay(Math.min(pollIntervalMs, wait));
+      previous = new Map(candidates.map(({ signature }) => [signature, previous.get(signature) ?? observedAt]));
+    } catch (error) {
+      if (error instanceof errors.TimeoutError && !roboneo) break;
+      // 同域跳转可能销毁本轮读 DOM 的执行上下文，下一轮重新取样。
+      const navigating = error instanceof Error
+        && /Execution context was destroyed|Cannot find context with specified id/i.test(error.message);
+      if (!roboneo || (!navigating && !(error instanceof errors.TimeoutError))) {
+        return finish(failed('FAILED', clickUnconfirmed ? 'MEITU_SUBMIT_UNCONFIRMED' : 'MEITU_RESULT_CAPTURE_FAILED'));
+      }
+      previous.clear();
     }
-  } catch (error) {
-    if (!(error instanceof errors.TimeoutError)) {
-      return finish(failed('FAILED', clickUnconfirmed ? 'MEITU_SUBMIT_UNCONFIRMED' : 'MEITU_RESULT_CAPTURE_FAILED'));
-    }
+    const wait = deadline - performance.now();
+    if (wait > 0) await delay(Math.min(pollIntervalMs, wait));
   }
   return finish(failed('TIMEOUT', 'GENERATION_TIMEOUT'));
 }
@@ -262,8 +357,9 @@ export class MeituAdapter implements TargetAdapter {
     let result: Outcome;
     try {
       result = await withMeituPage(config, entry, headed, storageState, async (page, context) => {
+        let roboneo = false;
         const requireAuth = async () => {
-          if (await authRequired(page)) throw new AuthenticationRequired();
+          if (await authRequired(page, roboneo)) throw new AuthenticationRequired();
         };
         const tap = async (description: string) => {
           await requireAuth();
@@ -290,20 +386,66 @@ export class MeituAdapter implements TargetAdapter {
           if (locator) {
             await locator.setInputFiles(path, { timeout: uiTimeoutMs });
           } else {
-            const [chooser] = await Promise.all([
-              page.waitForEvent('filechooser', { timeout: uiTimeoutMs }), tap(description),
-            ]);
-            await chooser.setFiles(path, { timeout: uiTimeoutMs });
+            const listener = new AbortController();
+            try {
+              const [chooser] = await Promise.all([
+                page.waitForEvent('filechooser', { timeout: fileChooserTimeoutMs, signal: listener.signal }),
+                tap(description),
+              ]);
+              await chooser.setFiles(path, { timeout: uiTimeoutMs });
+            } finally {
+              // Promise.all 处理两侧拒绝。视觉定位失败时立即撤销事件监听。
+              listener.abort();
+            }
           }
           await requireAuth();
         };
 
         stage = 'MEITU_NAVIGATION_FAILED';
         await page.goto(entry.href, { waitUntil: 'domcontentloaded', timeout: navigationTimeoutMs });
-        await requireAuth();
+        if (await authRequired(page, true)) throw new AuthenticationRequired();
         stage = 'MEITU_WORKBENCH_UNAVAILABLE';
+        const form = visible(page.locator(roboneoForm)).first();
         const workbench = page.locator('[data-testid="product-workbench"]').or(controls(page, modeLabels.solid_color[1]))
           .or(page.locator(productInput));
+        try {
+          await form.or(visible(workbench)).first().waitFor({ state: 'visible', timeout: entryRenderTimeoutMs });
+        } catch (error) {
+          if (!(error instanceof errors.TimeoutError)) throw error;
+        }
+        roboneo = await form.isVisible();
+        await requireAuth();
+        await dismissAnnouncement(page);
+        await requireAuth();
+        const generationTimeoutMs = this.options.generationTimeoutMs ?? config.meituGenerationTimeoutMs;
+        if (roboneo) {
+          const blocked = await generationStop(page, true);
+          if (blocked) return interrupted(blocked);
+          stage = 'MEITU_PRODUCT_UPLOAD_FAILED';
+          const file = form.locator('input.x-design-roboneo-file-input[type="file"]').last();
+          const uploadInput = await file.count() ? file : form.locator('input[type="file"]').last();
+          await uploadInput.setInputFiles(referencePath ? [inputPath, referencePath] : [inputPath], { timeout: uiTimeoutMs });
+          const oldSources = await settledUploadSources(page);
+
+          stage = 'MEITU_SCENE_SETUP_FAILED';
+          const textbox = visible(form.locator(roboneoTextbox)).first();
+          await textbox.waitFor({ state: 'visible', timeout: uiTimeoutMs });
+          await tap('点击页面中央的「请输入你的设计需求」输入框区域');
+          stage = 'MEITU_SCENE_SETUP_FAILED';
+          if (!await textbox.evaluate((node) => node.contains(document.activeElement), undefined, { timeout: uiTimeoutMs })) {
+            await textbox.click({ timeout: uiTimeoutMs });
+          }
+          const prompt = [
+            input.prompt,
+            ...(referencePath ? ['第一张上传图是商品原图，第二张是参考场景图。'] : []),
+            '请直接生成 1 张高清商品图，不要生成多张套图。',
+          ].join(' ');
+          // Playwright 的 fill 对 contenteditable 通过浏览器输入文字，会触发编辑器的 input 事件。
+          await textbox.fill(prompt, { timeout: uiTimeoutMs });
+          stage = 'MEITU_GENERATE_BUTTON_UNAVAILABLE';
+          return generateOnce(page, batchDir, caseId, generationTimeoutMs, this.options.pollIntervalMs ?? 1500, oldSources);
+        }
+
         if (!await visible(workbench).first().isVisible()) {
           const name = /^AI\s*商品图$/i;
           await click(page.getByRole('link', { name }).or(controls(page, name)), '进入「AI 商品图」工作台的入口卡片');
@@ -311,8 +453,10 @@ export class MeituAdapter implements TargetAdapter {
           if (active && active !== page) {
             await active.waitForLoadState('domcontentloaded', { timeout: navigationTimeoutMs });
             page = active;
-            await requireAuth();
           }
+          await requireAuth();
+          await dismissAnnouncement(page);
+          await requireAuth();
         }
 
         stage = 'MEITU_PRODUCT_UPLOAD_FAILED';
@@ -354,8 +498,7 @@ export class MeituAdapter implements TargetAdapter {
         const blocked = await generationStop(page);
         if (blocked) return interrupted(blocked);
         stage = 'MEITU_GENERATE_BUTTON_UNAVAILABLE';
-        return generateOnce(page, batchDir, caseId, this.options.generationTimeoutMs ?? config.meituGenerationTimeoutMs,
-          this.options.pollIntervalMs ?? 1000);
+        return generateOnce(page, batchDir, caseId, generationTimeoutMs, this.options.pollIntervalMs ?? 1000);
       });
     } catch (error) {
       // 浏览器错误原文可能含带令牌的地址或本机用户名路径。
