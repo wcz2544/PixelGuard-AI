@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'dotenv';
 import type { Mode } from './contracts.js';
@@ -31,9 +31,28 @@ function localEnv(): NodeJS.ProcessEnv {
   }
 }
 
-function outsideRepo(directory: string): boolean {
-  const fromRepo = relative(repoRoot, directory);
+function outsideRepo(directory: string, root = repoRoot): boolean {
+  const fromRepo = relative(root, directory);
   return isAbsolute(fromRepo) || fromRepo === '..' || fromRepo.startsWith(`..${sep}`);
+}
+
+export function assertMidsceneRunDir(directory: string): void {
+  const root = realpathSync(repoRoot);
+  let ancestor = resolve(directory);
+  while (true) {
+    let actual: string;
+    try {
+      actual = realpathSync(ancestor);
+    } catch (error) {
+      const parent = dirname(ancestor);
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || parent === ancestor) throw error;
+      ancestor = parent;
+      continue;
+    }
+    // 目录可能尚未创建。检查最近的现有祖先，以免目录联接将产物写回仓库。
+    if (isAbsolute(directory) && outsideRepo(directory) && outsideRepo(actual, root)) return;
+    throw new Error('MIDSCENE_RUN_DIR 必须指向仓库外的绝对路径。');
+  }
 }
 
 function defaultDataDir(env: NodeJS.ProcessEnv): string {

@@ -1,6 +1,6 @@
 # PixelGuard AI
 
-PixelGuard AI 面向 AIGC 商品图流程的自动化测试与坏例巡检。当前 M2 在本地靶场执行用例，捕获成图，回放五维裁判结果，并保存每次尝试。
+PixelGuard AI 面向 AIGC 商品图流程的自动化测试与坏例巡检。本地靶场支持离线裁判回放，也支持 Midscene 视觉定位和实时五维裁判。
 
 ```mermaid
 flowchart LR
@@ -32,6 +32,20 @@ Demo 串行执行正常生成、布局漂移、结构坏图、生成超时和内
 
 在当前 PowerShell 中设置 `$env:PIXELGUARD_HEADED = '1'` 后运行 demo，可以观看 Chromium 操作靶场页面。
 
+## 本地靶场实时巡检
+
+确认百炼端点后，参考 `.env.example` 在本机 `.env` 或 PowerShell 环境变量中配置 `DASHSCOPE_BASE_URL` 和 `DASHSCOPE_API_KEY`。`VLM_JUDGE_MODEL` 默认为 `qwen3-vl-plus`。Midscene 默认复用百炼端点和密钥，也可以通过 `MIDSCENE_MODEL_*` 独立配置模型和端点。`MIDSCENE_RUN_DIR` 使用仓库外目录，默认位置见 `.env.example`。
+
+```powershell
+npm.cmd run lab
+npm.cmd run lab -- --case LAB-01
+npm.cmd run lab -- --case LAB-01,LAB-03
+```
+
+`lab` 默认串行执行全部 5 条用例。`--case` 可传一个编号或逗号分隔的编号列表。布局漂移用例 `LAB-02` 会在 Playwright 主选择器超时后调用 Midscene 进行视觉定位。生成成功的用例会将提示词和相关图片发给配置的模型裁判。在线模型调用可能产生费用。
+
+批次的 `runs.json` 和 `index.html` 保存在 `runs/<日期>-lab-<随机编号>/`。报告以青绿色标示「实时多模态裁判 / LIVE VLM」，并显示裁判模型名。
+
 ## 本地校验
 
 准备以上依赖后，在仓库根目录运行门禁。
@@ -40,10 +54,10 @@ Demo 串行执行正常生成、布局漂移、结构坏图、生成超时和内
 npm.cmd run gate
 ```
 
-门禁依次执行 TypeScript 类型检查、JSON Schema 漂移检查、快速单元测试、三轮浏览器冒烟测试和 Git 防泄密检查。防泄密检查需要本地 Git 仓库，会检查暂存内容和已跟踪文件。修改 Zod 契约后运行 `npm.cmd run schema:generate` 更新 JSON Schema。
+门禁依次执行 TypeScript 类型检查、JSON Schema 漂移检查、单元与集成测试、三轮离线浏览器冒烟测试和 Git 防泄密检查。M3-A 测试使用本地 OpenAI 兼容 mock 服务，无需百炼密钥。防泄密检查需要本地 Git 仓库，会检查暂存内容和已跟踪文件。修改 Zod 契约后运行 `npm.cmd run schema:generate` 更新 JSON Schema。
 
 ## 后续里程碑
 
-M3 待开发，计划接入美图、Midscene 视觉定位和百炼实时五维裁判。M4 待开发，计划增加五维雷达图、Bug 单复制和发布验收。
+美图设计室适配器和登录态复用留在 M3-B。M4 计划增加五维雷达图、Bug 单复制和发布验收。
 
 参见 [V1 规格](SPEC.md)、[里程碑进度](docs/PROGRESS.md) 和 [工程注意事项](docs/PITFALLS.md)。

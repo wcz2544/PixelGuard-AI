@@ -92,6 +92,8 @@ function renderRecord(record: RunRecord): string {
       <div><dt>定位方式</dt><dd>${locator}</dd></div>
       <div><dt>定位回退</dt><dd>${fallback}</dd></div>
       <div><dt>裁判状态</dt><dd>${judge.status}</dd></div>
+      ${execution.errorCode ? `<div><dt>执行错误</dt><dd>${escapeHtml(execution.errorCode)}</dd></div>` : ''}
+      ${judge.errorCode ? `<div><dt>裁判错误</dt><dd>${escapeHtml(judge.errorCode)}</dd></div>` : ''}
     </dl>
     ${scoreMarkup}
     ${judge.summary ? `<p class="summary">${escapeHtml(judge.summary)}</p>` : ''}
@@ -108,7 +110,14 @@ export class HtmlReporter implements Reporter {
     // 在 HTML 解析阶段，转义左尖括号以防内嵌 JSON 提前结束 script 元素。
     const json = JSON.stringify(clean).replaceAll('<', '\\u003c');
     const reportPath = join(this.batchDir, 'index.html');
-    const modeLabel = clean.mode === 'demo' ? '模拟裁判 / OFFLINE REPLAY' : clean.mode.toUpperCase();
+    const sources = new Set(clean.records.map(({ judge }) => judge.source));
+    if (!sources.size) sources.add(clean.mode === 'demo' ? 'replay' : 'live');
+    const liveModels = [...new Set(clean.records.filter(({ judge }) => judge.source === 'live')
+      .map(({ judge }) => judge.model))];
+    const judgeBadges = [
+      sources.has('replay') ? '<span class="mode replay">模拟裁判 / OFFLINE REPLAY</span>' : '',
+      sources.has('live') ? '<span class="mode live">实时多模态裁判 / LIVE VLM</span>' : '',
+    ].join('');
     const metrics = [
       ['总用例', summary.totalCases, '本批次执行次数'],
       ['生成成功率', percent(summary.executionSuccessRate), summary.executionSuccessCount + ' / ' + summary.totalCases + ' 次执行'],
@@ -131,7 +140,9 @@ export class HtmlReporter implements Reporter {
     header { padding: 24px 0 36px; background: #142b40; color: #f7fafc; }
     .header-row, .case-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .brand { color: #a6e5d4; font-weight: 700; }
-    .mode { padding: 8px 12px; background: #ffe0a6; color: #593606; border-radius: 7px; font-size: 13px; font-weight: 800; }
+    .mode { padding: 8px 12px; border-radius: 7px; font-size: 13px; font-weight: 800; }
+    .mode.replay { background: #ffe0a6; color: #593606; }
+    .mode.live { background: #a6e5d4; color: #12533f; }
     h1 { margin: 16px 0 6px; font-size: clamp(26px, 4vw, 42px); }
     header p { margin: 0; color: #d1e0eb; }
     main { padding: 24px 0 48px; }
@@ -169,9 +180,10 @@ export class HtmlReporter implements Reporter {
 </head>
 <body>
   <header><div class="wrap">
-    <div class="header-row"><span class="brand">PixelGuard AI</span><span class="mode">${modeLabel}</span></div>
+    <div class="header-row"><span class="brand">PixelGuard AI</span><div class="badges">${judgeBadges}</div></div>
     <h1>商品图巡检报告</h1>
     <p>批次 ${escapeHtml(clean.batchId)}</p>
+    ${liveModels.length ? `<p>模式 ${clean.mode} · 裁判模型 ${escapeHtml(liveModels.join('、'))}</p>` : ''}
   </div></header>
   <main class="wrap">
     <section class="metrics" aria-label="批次指标">

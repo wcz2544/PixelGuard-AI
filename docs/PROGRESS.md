@@ -4,7 +4,8 @@
 | --- | --- | --- |
 | M1 | 已完成 · 本地 `v0.1.0` | 工程基础、治理文档、数据契约、JSON Schema 与防泄密门禁 |
 | M2 | 已完成（本地标签 `v0.2.0`） | 本地故障注入靶场、Playwright 自动化、ReplayJudge、JSON 存储和离线 HTML 报告 |
-| M3 | 未开始 | 百炼 `qwen3-vl-plus`、Midscene 视觉定位、QwenJudge 五维裁判、合规登录态复用和美图 `MT-01` 至 `MT-03` 接入，里程碑版本为 `v0.3.0` |
+| M3-A | 已实现，待 Antigravity 复测 | 本地靶场 Midscene 视觉定位、QwenJudge 五维裁判、`lab --case` 与实时裁判报告 |
+| M3-B | 未开始 | 合规登录态复用和美图设计室 `MT-01` 至 `MT-03` 接入，完成 M3 验收后归档 `v0.3.0` |
 | M4 | 未开始 | HTML 看板增加 SVG 五维雷达图、原图与生成图对比、一键复制标准 Bug 单及可选 Midscene 回放链接，完成中文、空格和括号路径的报告迁移验收并开源发布 `v1.0.0` |
 
 ## D03 美图「AI 商品图」用例
@@ -64,3 +65,11 @@ M2 验收四类注入可重复触发及离线裁判回放。M3 验收 Midscene �
 - 三轮共 15 次完整回归通过。每轮 5 条用例，生成成功 3 条，成功裁判 3 条，画质坏例 1 条，通过 2 条，待复核 0 条。执行成功率为 60%，画质坏例率为 33.3%（1/3）。
 - 三轮均在含中文、空格和全角括号的临时路径使用 `file://` 打开报告。每轮 8 张图完整解码，模拟裁判徽章和 4 个筛选均通过，观测到的 HTTP/HTTPS 请求为 0。每轮结束后，靶场端口连接均被拒绝，临时输出由测试清理。
 - TypeScript 类型检查、JSON Schema 漂移检查、17 项快速单测、浏览器冒烟测试和防泄密检查均通过。正式 demo 输出保存在本地忽略目录 `runs/<batchId>/`。
+
+## M3-A 本地验收记录
+
+- `@midscene/web@1.20.1` 的 `PlaywrightAgent` 是 `PlaywrightPageAgent` 的别名。独立脚本从 `@midscene/web/playwright/agent` 导入，顶层入口会额外加载 `@playwright/test` fixture。`aiTap` 接受元素描述并返回 `Promise<void>`，每次定位后调用 `destroy()`。SDK 类型间接引用可选的 `puppeteer`，开发依赖用同版本 `puppeteer-core` 别名解析类型。
+- Playwright 执行上传、填词、页面等待和成图提取。`LAB-02` 的主选择器超时后由 Midscene 定位。浏览器路由只放行靶场 origin，Midscene 与 QwenJudge 从 Node.js 请求配置的模型端点。Midscene 产物写入仓库外目录。
+- QwenJudge 使用 `system` 与 `user` 消息发送中文 Rubric 和按顺序标明的商品原图、参考图和生成图。评分通过 Zod 校验，按最低分规则在本地生成结论。HTTP、网络、超时和非法结果各有错误码，非成功执行跳过裁判。
+- 验证仅使用 `127.0.0.1:0` 上的 OpenAI 兼容 mock 服务。覆盖 5 条靶场用例、`--case` 过滤、Midscene 定位失败后的批次续跑、真实 SDK 的本地模型请求和截图定位、实时报告徽章与模型名，以及裁判错误及密钥脱敏。真实百炼端点待确认和复测。
+- `npm.cmd audit --omit=dev` 在 Midscene 依赖树中报告 13 项高危告警，涉及 Zod 和 Puppeteer 链的传递依赖。该结果单独记录，工程门禁包含类型、Schema、测试与防泄密检查。

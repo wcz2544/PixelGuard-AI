@@ -12,18 +12,21 @@
     "schema:generate": "tsx scripts/generate-schema.ts",
     "schema:check": "tsx scripts/generate-schema.ts --check",
     "demo": "tsx src/cli.ts demo",
-    "test": "node --import tsx --test tests/config.test.ts tests/contracts.test.ts tests/html-reporter.test.ts tests/secrets-check.test.ts",
+    "lab": "tsx src/cli.ts lab",
+    "test": "node --import tsx --test tests/config.test.ts tests/contracts.test.ts tests/html-reporter.test.ts tests/secrets-check.test.ts tests/qwen-judge.test.ts tests/lab-live-mock.test.ts",
     "test:smoke": "node --import tsx --test \"tests/lab-offline.test.ts\"",
     "secrets:check": "tsx scripts/secrets-check.ts",
     "gate": "tsx scripts/gate.ts"
   },
   "dependencies": {
+    "@midscene/web": "^1.20.1",
     "dotenv": "^16.4.7",
     "playwright": "^1.66.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "puppeteer": "npm:puppeteer-core@24.43.1",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"
   }

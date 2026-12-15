@@ -4,11 +4,21 @@ import { fileURLToPath } from 'node:url';
 import { chromium, errors } from 'playwright';
 import type { Page } from 'playwright';
 import type { LabFault } from '../../cases/lab-cases.js';
+import type { Config } from '../config.js';
 import type { ExecutionResult, TargetAdapter, TestCase } from '../contracts.js';
+import { locateWithMidscene } from './midscene-locator.js';
+import type { VisualLocator } from './midscene-locator.js';
 
 const inputAsset = fileURLToPath(new URL('../../lab/assets/input.png', import.meta.url));
 const resultAssets = new Set(['/assets/good.png', '/assets/bad-anatomy.png']);
 const generationTimeoutMs = 3000;
+const generateDescription = '用于提交商品图任务的主按钮，文案为“开始生成”或“立即创作”';
+
+type LabAdapterOptions = { useMidscene: false } | {
+  useMidscene: true;
+  config: Config;
+  visualLocator?: VisualLocator;
+};
 
 export class LabAdapter implements TargetAdapter {
   readonly target = 'lab';
@@ -17,9 +27,10 @@ export class LabAdapter implements TargetAdapter {
     private readonly url: string,
     private readonly batchDir: string,
     private readonly headed = process.env.PIXELGUARD_HEADED === '1',
+    private readonly options: LabAdapterOptions = { useMidscene: false },
   ) {}
 
-  async execute(testCase: TestCase & { fault?: LabFault }): Promise<ExecutionResult> {
+  async execute(testCase: TestCase & { fault?: LabFault; visualGenerate?: boolean }): Promise<ExecutionResult> {
     const started = performance.now();
     const { caseId, input, fault } = testCase;
     if (testCase.target !== this.target || !/^[A-Za-z0-9_-]+$/.test(caseId)) {
@@ -48,7 +59,7 @@ export class LabAdapter implements TargetAdapter {
           await page.goto(labUrl.href);
           await page.locator('#product-upload').setInputFiles(inputAsset);
           await page.locator('#prompt-input').fill(input.prompt);
-          result = await this.generate(page, labUrl, caseId, imagesDir);
+          result = await this.generate(page, labUrl, caseId, imagesDir, testCase.visualGenerate);
         } finally {
           await page.close();
         }
@@ -62,17 +73,36 @@ export class LabAdapter implements TargetAdapter {
   }
 
   private async generate(
-    page: Page, labUrl: URL, caseId: string, imagesDir: string,
+    page: Page, labUrl: URL, caseId: string, imagesDir: string, visualGenerate = false,
   ): Promise<Omit<ExecutionResult, 'durationMs'>> {
-    const execution = { locator: 'playwright' as const, fallbackUsed: false };
+    const execution: { locator: 'playwright' | 'midscene'; fallbackUsed: boolean } = {
+      locator: 'playwright', fallbackUsed: this.options.useMidscene && visualGenerate,
+    };
     let started = performance.now();
-    try {
-      await page.locator('#generate-btn').click({ timeout: 500 });
-    } catch (error) {
-      if (!(error instanceof errors.TimeoutError)) throw error;
-      execution.fallbackUsed = true;
+    if (!execution.fallbackUsed) {
+      try {
+        await page.locator('#generate-btn').click({ timeout: 500 });
+      } catch (error) {
+        if (!(error instanceof errors.TimeoutError)) throw error;
+        execution.fallbackUsed = true;
+      }
+    }
+    if (execution.fallbackUsed) {
       started = performance.now();
-      await page.getByRole('button', { name: '立即创作', exact: true }).click({ timeout: 1000 });
+      if (this.options.useMidscene) {
+        execution.locator = 'midscene';
+        try {
+          const locate = this.options.visualLocator ?? locateWithMidscene;
+          await locate(page, generateDescription, this.options.config);
+        } catch {
+          return {
+            execution: { ...execution, status: 'FAILED', errorCode: 'MIDSCENE_LOCATE_FAILED' },
+            output: { image: null },
+          };
+        }
+      } else {
+        await page.getByRole('button', { name: '立即创作', exact: true }).click({ timeout: 1000 });
+      }
     }
 
     const elapsed = () => Math.round(performance.now() - started);
