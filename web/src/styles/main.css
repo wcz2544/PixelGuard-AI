@@ -250,6 +250,14 @@ progress::-moz-progress-bar { background: var(--blue); border-radius: 9px; }
 .review-badges .badge { font-size: 10px; padding: 2px 4px; }
 .review-content { display: grid; gap: 11px; min-width: 0; }
 .review-content > .notice { margin: 0; }
+.comparison-modes { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 11px 3px; }
+.comparison-modes button { flex: 1 1 auto; min-height: 54px; padding: 9px 14px; gap: 9px; font-size: 14px; }
+.comparison-modes button > span { text-align: left; }
+.comparison-modes button > svg { flex: none; }
+.comparison-modes .comparison-mode-wipe { flex-grow: 2; color: var(--blue); border-color: color-mix(in srgb, var(--blue) 55%, var(--line)); background: color-mix(in srgb, var(--blue) 9%, var(--surface)); }
+.comparison-modes button[aria-pressed="true"] { color: var(--blue); border-color: var(--blue); background: color-mix(in srgb, var(--blue) 15%, var(--surface)); }
+.comparison-recommended { margin-left: 8px; color: inherit; }
+.comparison-mode-wipe small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
 .comparison-content { padding: 9px 11px 11px; }
 .comparison-tools { margin-bottom: 7px; font-size: 11px; }
 .image-grid { display: grid; grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); gap: 8px; }

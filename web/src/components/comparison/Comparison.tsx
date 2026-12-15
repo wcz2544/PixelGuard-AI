@@ -85,10 +85,18 @@ export function Comparison({ run }: { run: WebRunDetail }) {
   }
 
   return <section className="panel comparison">
-    <header className="section-head"><h2>成图对比</h2>{outputUrl && <div className="segmented">
-      {modes.map(({ id, label, icon: Icon }) => <button key={id} aria-pressed={mode === id} disabled={id === 'wipe' && !inputUrl}
-        onClick={() => setMode(id)}><Icon size={15} />{label}</button>)}
-    </div>}</header>
+    <header className="section-head"><h2>成图对比</h2></header>
+    {outputUrl && <div className="comparison-modes" role="group" aria-label="成图对比模式">
+      {modes.map(({ id, label, icon: Icon }) => <button key={id} aria-pressed={mode === id} aria-label={label}
+        aria-describedby={id === 'wipe' ? 'wipe-mode-help' : undefined} disabled={id === 'wipe' && !inputUrl}
+        className={id === 'wipe' ? 'comparison-mode-wipe' : undefined} onClick={() => setMode(id)}>
+        <Icon size={22} aria-hidden="true" />
+        <span><strong>{label}</strong>{id === 'wipe' && <>
+          <span className="badge comparison-recommended">推荐</span>
+          <small id="wipe-mode-help">左右拖动一眼对比商品变形</small>
+        </>}</span>
+      </button>)}
+    </div>}
     <div className="comparison-content">
       {!outputUrl && <>
         <Empty><strong>{executionLabels[execution.status]} · 无生成图</strong>
