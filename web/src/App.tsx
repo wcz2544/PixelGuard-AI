@@ -1,0 +1,80 @@
+import { useEffect, useState } from 'react';
+import { Activity, Boxes, ClipboardCheck, LayoutDashboard, Moon, Play, RotateCcw, ShieldCheck, Sun } from 'lucide-react';
+import { Link, NavLink, Route, Routes } from 'react-router-dom';
+import { useWorkspace } from './api/workspace.js';
+import { jobIsActive } from './api/mock-client.js';
+import { Modal, Notice } from './components/ui.js';
+import { Overview } from './pages/Overview.js';
+import { Console } from './pages/Console.js';
+import { Review } from './pages/Review.js';
+import { Cases } from './pages/Cases.js';
+
+const navigation = [
+  { path: '/', label: '质量概览', icon: LayoutDashboard },
+  { path: '/console', label: '巡检控制台', icon: Play },
+  { path: '/batches', label: '批次与复核', icon: ClipboardCheck },
+  { path: '/cases', label: '用例与素材', icon: Boxes },
+];
+
+export function App() {
+  const { api, job, reset } = useWorkspace();
+  const [theme, setTheme] = useState(() => localStorage.getItem('pixelguard.theme') === 'light' ? 'light' : 'dark');
+  const [confirm, setConfirm] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState(false);
+  const active = jobIsActive(job);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('pixelguard.theme', theme);
+  }, [theme]);
+
+  async function resetDemo() {
+    try {
+      await reset();
+      setError(false);
+      setFeedback('已恢复初始演示数据');
+    } catch (failure) {
+      setError(true);
+      setFeedback((failure as Error).message);
+    } finally {
+      setConfirm(false);
+    }
+  }
+
+  return <div className="shell">
+    <aside className="sidebar">
+      <Link to="/" className="brand"><span className="brand-icon"><ShieldCheck size={20} /></span>
+        <span>PixelGuard AI<small>AIGC 商品图质检</small></span>
+      </Link>
+      <nav aria-label="一级导航">{navigation.map(({ path, label, icon: Icon }) =>
+        <NavLink to={path} end={path === '/'} key={path}><Icon size={17} /><span>{label}</span></NavLink>)}</nav>
+      <div className="sidebar-foot"><span className="version-dot" /> v2.0.0-alpha</div>
+    </aside>
+    <div className="workspace">
+      <header className="topbar">
+        <span className="mock-badge"><span />模拟数据 · MOCK</span>
+        <div className="top-actions">
+          {active && job && <Link to="/console" className="active-job"><Activity size={15} /> 巡检中 <b>{job.completed}/{job.cases.length}</b>{job.currentCaseId && <span>· {job.currentCaseId}</span>}</Link>}
+          {api.resetDemoData && <button type="button" className="subtle" disabled={active} onClick={() => { setConfirm(true); setFeedback(''); }}><RotateCcw size={14} />恢复演示数据</button>}
+          <button type="button" className="icon-button" aria-label={theme === 'dark' ? '切换浅色主题' : '切换深色主题'}
+            onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
+        </div>
+      </header>
+      <main>
+        {feedback && <div className="row"><Notice error={error}>{feedback}</Notice><button className="subtle" onClick={() => setFeedback('')}>关闭</button></div>}
+        <Routes>
+          <Route path="/" element={<Overview />} />
+          <Route path="/console" element={<Console />} />
+          <Route path="/batches/:batchId?" element={<Review />} />
+          <Route path="/cases" element={<Cases />} />
+          <Route path="*" element={<Notice>页面不存在。<Link to="/">返回质量概览</Link></Notice>} />
+        </Routes>
+      </main>
+    </div>
+    {confirm && <Modal title="恢复演示数据" close={() => setConfirm(false)}>
+      <p>恢复 4 个初始批次，并清除本浏览器中的模拟巡检记录和人工复核。</p>
+      <div className="row end"><button onClick={() => setConfirm(false)}>取消</button><button className="primary" onClick={() => void resetDemo()}>确认恢复</button></div>
+    </Modal>}
+  </div>;
+}

@@ -1,0 +1,139 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, FlaskConical, Play, ScanLine, Sparkles, Square, Terminal, Zap } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import type { Mode } from '../../../src/contracts.js';
+import type { JobStage } from '../../../src/shared/web-contracts.js';
+import { jobIsActive } from '../api/mock-client.js';
+import { useData, useWorkspace } from '../api/workspace.js';
+import { Empty, executionLabels, ModeBadge, Notice, Verdict } from '../components/ui.js';
+
+const modes = [
+  { id: 'demo', label: 'Demo 离线回放', cost: '无消耗 · 回放固定成图与裁判结果', icon: ScanLine },
+  { id: 'lab', label: 'Lab 实时裁判', cost: '接入后将产生模型调用消耗', icon: FlaskConical },
+  { id: 'real', label: 'Real 美图巡检', cost: '接入后可能消耗美图权益及模型额度', icon: Sparkles },
+] as const;
+const stages: { key: JobStage; label: string }[] = [
+  { key: 'waiting', label: '等待执行' }, { key: 'automation', label: '自动化操作' },
+  { key: 'generation', label: '等待生成' }, { key: 'capture', label: '捕获成图' },
+  { key: 'judge', label: '五维裁判' }, { key: 'save', label: '保存结果' },
+];
+const statusLabels = {
+  IDLE: '待启动', STARTING: '正在启动', RUNNING: '运行中', FINALIZING: '归档中',
+  COMPLETED: '已完成', FAILED: '失败', STOPPED: '已停止', RECOVERY_REQUIRED: '待恢复',
+};
+const caseStates = { QUEUED: '等待执行', RUNNING: '处理中', COMPLETED: '已完成', SKIPPED: '未执行' };
+const defaults = (mode: Mode) => mode === 'real' ? ['MT-01'] : ['LAB-01', 'LAB-02', 'LAB-03', 'LAB-04', 'LAB-05'];
+
+export function Console() {
+  const [search] = useSearchParams();
+  const preselected = search.get('case');
+  const modeParam = search.get('mode');
+  const initialMode: Mode = modeParam === 'lab' || modeParam === 'real' ? modeParam : 'demo';
+  const [mode, setMode] = useState<Mode>(initialMode);
+  const [selected, setSelected] = useState(() => preselected ? [preselected] : defaults(initialMode));
+  const [marketing, setMarketing] = useState(false);
+  const [autoScroll, setAutoScroll] = useState(true);
+  const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
+  const { api, job, events, follow } = useWorkspace();
+  const { data: cases, error: casesError } = useData(() => api.listCases(), [api]);
+  const log = useRef<HTMLDivElement>(null);
+  const active = jobIsActive(job);
+  const target = mode === 'real' ? 'meitu' : 'lab';
+  const available = cases?.filter((item) => item.target === target) ?? [];
+  const enabled = available.filter((item) => !item.reserved).map((item) => item.caseId);
+  const caseIds = selected.filter((item) => enabled.includes(item));
+  const progress = job?.completed ?? 0;
+  const total = job?.cases.length ?? 0;
+  const phase = stages.findIndex(({ key }) => key === job?.stage);
+  const layoutRecovered = events.some(({ type }) => type === 'execution.fallback');
+
+  useEffect(() => {
+    if (autoScroll && log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [autoScroll, events]);
+
+  async function action() {
+    setError('');
+    setSending(true);
+    try {
+      if (active && job) follow(await api.stopAfterCurrentCase(job.jobId));
+      else follow(await api.startJob({ mode, caseIds, marketing }));
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return <>
+    <div className="page-heading"><div><h1>巡检控制台</h1><p>配置巡检用例，实时查看自动化、成图和裁判进度。</p></div></div>
+    <div className="console-grid">
+      <section className="panel config-panel">
+        <header className="section-head"><h2>巡检配置</h2></header>
+        <fieldset className="config-content" disabled={active || sending}>
+          <legend className="sr-only">巡检配置</legend>
+          <div className="field-title">巡检模式</div>
+          <div className="mode-choices">{modes.map(({ id, label, cost, icon: Icon }) =>
+            <label className={'mode-choice' + (mode === id ? ' selected' : '')} key={id}>
+              <input type="radio" name="mode" checked={mode === id} onChange={() => { setMode(id); setSelected(defaults(id)); }} />
+              <Icon size={18} /><span><strong>{label}</strong><small>{cost}</small></span>
+            </label>)}</div>
+          <div className="section-head case-choice-head">
+            <span className="field-title">用例清单</span>
+            <div className="row"><button className="subtle" onClick={() => setSelected(enabled)}>全选</button>
+              <button className="subtle" onClick={() => setSelected(defaults(mode))}>恢复默认</button></div>
+          </div>
+          {casesError && <Notice error>{casesError}</Notice>}
+          <div className="case-choices">{available.map((item) =>
+            <label key={item.caseId} className={item.reserved ? 'reserved' : undefined}>
+              <input type="checkbox" checked={selected.includes(item.caseId)} disabled={item.reserved}
+                onChange={() => setSelected((current) => current.includes(item.caseId) ? current.filter((id) => id !== item.caseId) : [...current, item.caseId])} />
+              <span className="mono">{item.caseId}</span><span>{item.name}</span>{item.reserved && <span className="badge">预留</span>}
+            </label>)}</div>
+          <label className="switch-row"><input type="checkbox" role="switch" checked={marketing}
+            onChange={(event) => setMarketing(event.target.checked)} /><span>开启营销表现辅助评分<small>不改变五维客观判定</small></span></label>
+        </fieldset>
+        <div className="config-footer">
+          <p>已选 <strong>{caseIds.length}</strong> 条 · {target === 'lab' ? '本地靶场 LAB' : '美图设计室 MT'}</p>
+          <p className="muted">{modes.find(({ id }) => id === mode)?.cost}。本次使用模拟数据，不产生费用。</p>
+          {error && <Notice error>{error}</Notice>}
+          <button className={active ? 'warning-button' : 'primary'} disabled={sending || (active ? job?.stopRequested : !caseIds.length)}
+            onClick={() => void action()}>{active ? <Square size={15} /> : <Play size={16} />}
+            {active ? (job?.stopRequested ? '正在等待当前用例结束' : '完成当前用例后停止') : '开始巡检'}</button>
+        </div>
+      </section>
+
+      <section className="panel live-panel">
+        <header className="section-head"><h2>实时监看</h2><div className="row">{job && <ModeBadge mode={job.mode} />}
+          <span className={'badge' + (active ? ' badge-live' : '')}>{statusLabels[job?.status ?? 'IDLE']}</span></div></header>
+        <div className="live-content">
+          {job?.sourceBatchId && <p className="muted">来源批次 <Link className="text-link" to={'/batches/' + job.sourceBatchId}>{job.sourceBatchId}</Link></p>}
+          <div className="section-head"><strong>总进度</strong><span className="mono" aria-live="polite">{progress} / {total} 条用例</span></div>
+          <progress value={progress} max={total || 1} aria-label="巡检总进度" />
+          <ol className="pipeline" aria-label="当前阶段">{stages.map(({ label, key }, index) =>
+            <li key={key} className={index === phase && job ? 'current' : index < phase ? 'done' : ''} aria-current={active && index === phase ? 'step' : undefined}>
+              <span />{label}
+            </li>)}</ol>
+          {layoutRecovered && <Notice><Zap size={17} />Playwright 常规定位未命中，已通过 Midscene 视觉定位恢复操作</Notice>}
+          {job ? <ul className="run-list">{job.cases.map((item) => <li key={item.caseId}>
+            <span className="mono">{item.caseId}</span><span>{cases?.find(({ caseId }) => caseId === item.caseId)?.name}</span>
+            <span className={'badge' + (item.status === 'RUNNING' ? ' badge-live' : '')}>
+              {item.execution ? executionLabels[item.execution] : caseStates[item.status]}</span>
+            {item.verdict && item.verdict !== 'UNJUDGED' && <Verdict value={item.verdict} />}
+          </li>)}</ul> : <Empty>选择用例并开始巡检，实时状态将在这里显示。</Empty>}
+          {job?.batchId && <Link to={'/batches/' + job.batchId} className="button primary result-link">前往复核工作台查看结果 <ArrowRight size={16} /></Link>}
+          <section className="terminal">
+            <header><span><Terminal size={16} />实时运行日志</span>
+              <label><input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} /> 自动滚动</label>
+            </header>
+            <div className="terminal-log" ref={log} role="log" aria-label="实时运行日志">
+              {events.length ? events.map(({ sequence, caseId, message, timestamp, type }) => <div key={sequence} className={type === 'execution.fallback' ? 'terminal-fallback' : undefined}>
+                <time>{new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })}</time> <b>{caseId ?? 'JOB'}</b> {message}
+              </div>) : <div>等待任务事件…</div>}
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
+  </>;
+}

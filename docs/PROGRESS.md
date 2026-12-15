@@ -109,3 +109,19 @@ M4 从本地 `v0.3.0` 归档提交切出 `feat/m4-release`。看板提供五维�
 M4 验收全程离线，模型与美图集成测试使用本地 Mock。使用方法和实测范围见 [README](../README.md) 和 [2 分钟演示指南](DEMO_GUIDE.md)。
 
 Antigravity 已完成 M4 独立终审，PixelGuard AI 正式发布 `v1.0.0`。
+
+## V2-M1 Web 质检工作台
+
+从 `v1.0.0`（`18dfd9d`）切出 `feat/v2-m1-web-ui`。在仓库根目录运行 `npm.cmd run web:mock`，访问 `http://127.0.0.1:5174`。顶部 `模拟数据 · MOCK` 标明四个预置批次及新任务的数据来源。
+
+- `src/shared/` 提供浏览器安全的 Zod DTO、`ApiClient`、聚合指标和 Markdown Bug 单。生成成功率按全部执行计算，画质坏例率按成功裁判计算。人工复核独立记录，裁判版本变化后旧复核回到待确认。V1 的 `runs.json` 继续使用 `schemaVersion: '1.0.0'`。
+- `web/` 提供质量概览、巡检控制台、批次与复核、用例与素材。复核支持双图或三图、卷帘、同步缩放、模拟视觉回放、单条重评与重跑。Web 入口注入 `MockApiClient`，页面依赖冻结接口。模拟批次和人工复核保存在同一浏览器的 `localStorage`，直播任务随当前页面会话维护。`LAB-06` 和 `LAB-07` 为预留展示用例。
+- 开发与构建均直接使用仓库的 4 张原创 PNG。静态产物位于 `dist/web/`，静态服务器需为 `/console`、`/batches/*`、`/cases` 配置 SPA 回退。安装依赖时 npm 报告 13 项高危审计告警，与 V1 记录的数量相同。
+
+| 本地验收 | 结果 |
+| --- | --- |
+| `npm.cmd run web:typecheck`、`npm.cmd run web:build` | 通过。构建产物中的 4 张 PNG 与仓库原图逐字节一致。 |
+| `npm.cmd run web:test` | 2 项通过。Chromium 覆盖四个页面、主题持久化、MT-03 三图、巡检直播和视觉自愈、卷帘与灯箱、持久化复核、剪贴板降级、重评和单条重跑。外部 HTTP/HTTPS 请求、控制台错误和页面异常均为 0。 |
+| `npm.cmd run gate` | 暂存后七步全部通过，原有 46 项测试、15 次离线 Demo 用例、报告交互及迁移均通过。V1 Schema 与原版一致。 |
+| `npm.cmd run secrets:history` | 通过，扫描命中 0 项。 |
+| `npm.cmd run web:mock` | 在 `127.0.0.1:5174` 启动。首页和素材返回 HTTP 200，验收后关闭临时服务。 |
