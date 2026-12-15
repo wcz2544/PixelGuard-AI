@@ -6,7 +6,7 @@
 | M2 | 已完成（本地标签 `v0.2.0`） | 本地故障注入靶场、Playwright 自动化、ReplayJudge、JSON 存储和离线 HTML 报告 |
 | M3-A | Antigravity 已复测 | 本地靶场 Midscene 视觉定位、QwenJudge 五维裁判、`lab --case` 与实时裁判报告 |
 | M3-B | Antigravity 与用户已终审 · 本地 `v0.3.0` | 美图设计室 `MT-01` 真机端到端闭环，`MT-02` / `MT-03` 离线 Mock 验收及三图报告 |
-| M4 | 已完成离线验收 · 待 Antigravity 终审 | 交互式看板、中文路径迁移、防泄密全历史核查及开源文档。`v1.0.0` 由 Antigravity 终审后发布 |
+| M4 | 已完成 · v1.0.0（Antigravity 已终审） | 交互式看板、中文路径迁移、防泄密全历史核查及开源文档 |
 
 ## D03 美图「AI 商品图」用例
 
@@ -106,4 +106,6 @@ M4 从本地 `v0.3.0` 归档提交切出 `feat/m4-release`。看板提供五维�
 | `npm.cmd run secrets:history` | 本地 Git 历史与索引、已跟踪工作树检查通过。回归用早期提交写入并随后删除的模拟密钥、Cookie 和运行产物验证历史扫描。 |
 | 离线 Demo | 生成成功 3/5，通过 2，画质坏例 1，待复核 0，执行异常 2。看板已检查桌面及 390 像素视口。 |
 
-M4 验收全程离线，模型与美图集成测试使用本地 Mock。使用方法和实测范围见 [README](../README.md) 和 [2 分钟演示指南](DEMO_GUIDE.md)。待 Antigravity 独立复测报告、防泄密及发布边界，再安排合并发布 `v1.0.0`。
+M4 验收全程离线，模型与美图集成测试使用本地 Mock。使用方法和实测范围见 [README](../README.md) 和 [2 分钟演示指南](DEMO_GUIDE.md)。
+
+Antigravity 已完成 M4 独立终审，PixelGuard AI 正式发布 `v1.0.0`。
