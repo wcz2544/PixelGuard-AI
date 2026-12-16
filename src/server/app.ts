@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { labAssetFiles } from '../../cases/lab-cases.js';
 import { assertMidsceneRunDir, loadConfig } from '../config.js';
 import type { Config } from '../config.js';
 import { QwenJudge } from '../judges/qwen-judge.js';
@@ -72,14 +73,15 @@ export async function createApp(options: {
   const configs = {} as Partial<Record<'lab' | 'real', Config>>;
   for (const mode of ['lab', 'real'] as const) {
     try {
-      const config = loadConfig(mode, env);
+      const config = loadConfig(mode, options.env);
       assertMidsceneRunDir(config.midsceneRunDir);
       configs[mode] = config;
     } catch { /* The history workbench starts even without live model configuration. */ }
   }
   const offlineConfig = loadConfig('demo', {});
   const { text: clean, unsafeReplay } = createRedactor([
-    token, env.DASHSCOPE_API_KEY?.trim() ?? '', env.MIDSCENE_MODEL_API_KEY?.trim() ?? '',
+    token, ...Object.values(configs).flatMap((config) => [config.dashscopeApiKey ?? '', config.midsceneModelApiKey ?? '']),
+    env.DASHSCOPE_API_KEY?.trim() ?? '', env.MIDSCENE_MODEL_API_KEY?.trim() ?? '',
   ]);
   const assets = new AssetService(configs.real?.midsceneRunDir ?? configs.lab?.midsceneRunDir ??
     (env.MIDSCENE_RUN_DIR ? resolve(env.MIDSCENE_RUN_DIR) : offlineConfig.midsceneRunDir), unsafeReplay);
@@ -93,7 +95,7 @@ export async function createApp(options: {
       return !!auth?.isFile() && auth.size > 0;
     } catch { return false; }
   }
-  const jobs = new JobManager(history, runsDir, env, options.lockDir, (mode) => {
+  const jobs = new JobManager(history, runsDir, options.env, options.lockDir, (mode) => {
     if (mode === 'real' && configs.real && !realReady()) {
       throw new ApiError(409, 'AUTH_REQUIRED', '请先完成本机美图扫码登录。');
     }
@@ -145,7 +147,6 @@ export async function createApp(options: {
     return run;
   }
   function validateJob(request: StartJobRequest) {
-    if (request.marketing) throw new ApiError(400, 'MARKETING_UNAVAILABLE', '营销表现评分将在 V2-M3 开放。');
     const target = request.mode === 'real' ? 'meitu' : 'lab';
     if (request.caseIds.some((id) => !caseCatalog.some((item) => item.caseId === id && item.target === target && !item.reserved))) {
       throw new ApiError(400, 'INVALID_CASE', '请选择该模式支持的用例。');
@@ -264,7 +265,10 @@ export async function createApp(options: {
     if (body.runId !== record.runId || body.batchId !== entry.batch.batchId) {
       throw new ApiError(400, 'INVALID_REQUEST', '重跑记录与来源批次不匹配。');
     }
-    const job = { mode: record.mode, caseIds: [record.caseId], marketing: body.marketing ?? false };
+    const job = {
+      mode: record.mode, caseIds: [record.caseId],
+      includeMarketing: body.includeMarketing ?? body.marketing ?? !!entry.assessments.get(record.runId)?.marketing,
+    };
     validateJob(job);
     return reply.code(202).send(await jobs.start(job, idempotencyKey(request), { runId: body.runId, batchId: body.batchId }));
   });
@@ -285,7 +289,7 @@ export async function createApp(options: {
       const config = configs[run.record.mode === 'real' ? 'real' : 'lab'];
       if (live && !config) throw new ApiError(503, 'MODE_UNAVAILABLE', '请先配置本机实时模型。');
       await rejudgeBatch(directory, {
-        force: true, runIds: [body.runId], env, copyExternalReplays: false,
+        force: true, runIds: [body.runId], env: options.env, copyExternalReplays: false,
         judgeFactory: (batchDir) => live ? new QwenJudge(config!, batchDir) : new ReplayJudge(batchDir),
       });
       await history.update(directory);
@@ -319,7 +323,7 @@ export async function createApp(options: {
     return reply.type(params.name.endsWith('.js') ? js : css).send(await staticFile(join(webDir, 'assets', params.name)));
   });
   app.get<{ Params: { name: string } }>('/demo-assets/:name', async ({ params }, reply) => {
-    if (!['input.png', 'good.png', 'bad-anatomy.png', 'ref-scene.png'].includes(params.name)) return reply.callNotFound();
+    if (!labAssetFiles.some((file) => file === params.name)) return reply.callNotFound();
     return reply.type('image/png').send(await staticFile(join(demoAssets, params.name)));
   });
   for (const route of ['/', '/console', '/cases', '/batches', '/batches/*']) {

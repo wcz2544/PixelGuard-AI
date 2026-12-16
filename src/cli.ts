@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { allLabCases } from '../cases/lab-cases.js';
 import { runMeituLogin } from './auth/meitu-login.js';
 import { loadConfig } from './config.js';
 import { summarizeBatch } from './report/html-reporter.js';
@@ -9,8 +10,8 @@ export function parseLabCaseIds(args: string[]): string[] | undefined {
   if (!args.length) return undefined;
   const [option, value] = args;
   const caseIds = value?.split(',').map((id) => id.trim());
-  if (args.length !== 2 || option !== '--case' || !caseIds?.every((id) => /^LAB-0[1-5]$/.test(id))) {
-    throw new Error('用法为 npm.cmd run lab -- --case LAB-01,LAB-03，可选编号为 LAB-01 至 LAB-05。');
+  if (args.length !== 2 || option !== '--case' || !caseIds?.every((id) => allLabCases.some(({ caseId }) => caseId === id))) {
+    throw new Error('用法为 npm.cmd run demo 或 npm.cmd run lab，可加 -- --case LAB-06,LAB-07。');
   }
   return caseIds;
 }
@@ -28,8 +29,8 @@ export function parseMeituArgs(args: string[]): { caseIds?: string[]; all?: bool
 
 async function main([command, ...args]: string[]) {
   let result;
-  if (command === 'demo' && !args.length) {
-    result = await runLabDemo(defaultRunsDir);
+  if (command === 'demo') {
+    result = await runLabDemo(defaultRunsDir, { caseIds: parseLabCaseIds(args) });
   } else if (command === 'lab') {
     result = await runLabLive({ caseIds: parseLabCaseIds(args) });
   } else if (command === 'real') {

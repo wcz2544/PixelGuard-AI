@@ -3,6 +3,9 @@ import {
   CaptureMethodSchema, DefectTypeSchema, ExecutionStatusSchema, ModeSchema,
   QualityVerdictSchema, RunRecordSchema, ScoresSchema, TargetSchema, VlmJudgeResultSchema,
 } from '../contracts.js';
+import { MarketingAssessmentSchema } from './marketing.js';
+
+export { MarketingAssessmentSchema } from './marketing.js';
 
 const id = z.string().min(1);
 const timestamp = z.iso.datetime({ offset: true });
@@ -15,9 +18,6 @@ export const ReviewDecisionSchema = z.enum(['CONFIRMED_BAD', 'OVERRIDDEN_PASS', 
 export const HumanReviewSchema = z.strictObject({
   runId: id, decision: ReviewDecisionSchema, note: z.string().max(2000),
   reviewedAt: timestamp, revision, judgeRevision: revision,
-});
-export const MarketingAssessmentSchema = z.strictObject({
-  score: z.int().min(1).max(5), rationale: z.string(), suggestion: z.string().optional(), rubricVersion: id,
 });
 export const PublicRunRecordSchema = z.strictObject({
   schemaVersion: RunRecordSchema.shape.schemaVersion,
@@ -88,11 +88,12 @@ export const JobEventSchema = z.strictObject({
 
 export const StartJobRequestSchema = z.strictObject({
   mode: ModeSchema, caseIds: z.array(id).min(1).refine((ids) => new Set(ids).size === ids.length),
-  marketing: z.boolean(),
+  includeMarketing: z.boolean().optional(),
+  marketing: z.boolean().optional(),
 });
 export const ReviewRequestSchema = HumanReviewSchema.pick({ runId: true, decision: true, note: true, judgeRevision: true })
   .extend({ expectedRevision: count });
-export const RetryRequestSchema = z.strictObject({ batchId: id, runId: id, marketing: z.boolean().optional() });
+export const RetryRequestSchema = z.strictObject({ batchId: id, runId: id, includeMarketing: z.boolean().optional(), marketing: z.boolean().optional() });
 export const RejudgeRequestSchema = z.strictObject({
   runId: id, judgeRevision: revision, judgeMode: z.enum(['replay', 'live']).optional(),
 });

@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { parseLabCaseIds } from '../src/cli.js';
+import { ReplayJudge } from '../src/judges/replay-judge.js';
+import { loadAssessments } from '../src/storage/assessment-store.js';
 import { createApp } from '../src/server/app.js';
 import { BatchDetailSchema, JobEventSchema, JobSnapshotSchema, OverviewSchema, ServerHealthSchema } from '../src/shared/web-contracts.js';
 import type { JobEvent } from '../src/shared/web-contracts.js';
@@ -285,7 +289,7 @@ test('人工复核、离线与显式实时重评、原判定保留和 API 安全
   await mkdir(outside);
   await copyFile(join(directory, 'images', 'good.png'), join(outside, 'good.png'));
   await rm(join(directory, 'images'), { recursive: true });
-  await symlink(outside, join(directory, 'images'), 'junction');
+  await symlink(outside, join(directory, 'images'), process.platform === 'win32' ? 'junction' : 'dir');
   assert.equal((await server.get(run + '/assets/output')).status, 404);
 });
 
@@ -307,4 +311,118 @@ test('崩溃后保留美图提交意图，显式核对前阻断新 Real', { time
   assert.equal((await server.health()).recoveryRequired, false);
   const unavailable = await server.write('/jobs', { mode: 'real', caseIds: ['MT-01'], marketing: false });
   assert.equal(unavailable.status, 503);
+});
+
+test('项目配置默认优先、显式环境隔离，扩展 Lab 巡检走本地 HTTP 裁判', { timeout: 60_000 }, async (t) => {
+  const fixture = await setup(t);
+  const source = fileURLToPath(new URL('../', import.meta.url));
+  const project = join(fixture.root, '临时项目（配置测试）');
+  await mkdir(project);
+  for (const name of ['src', 'cases', 'lab', 'scripts', 'package.json']) {
+    await cp(join(source, name), join(project, name), { recursive: true });
+  }
+  await symlink(join(source, 'node_modules'), join(project, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  const model = await mockOpenAI(({ body }, response) => {
+    sendCompletion(response, JSON.stringify({
+      scores: goodScores, defects: [], summary: '测试五维结果。',
+      marketing: { score: 1, rationale: '测试营销建议。' },
+    }));
+  });
+  t.after(model.close);
+  // Synthetic configuration belongs to the copied project only.
+  await writeFile(join(project, '.env'), [
+    'DASHSCOPE_API_KEY=' + fixtureKey, 'MIDSCENE_MODEL_API_KEY=' + fixtureKey,
+    'DASHSCOPE_BASE_URL=' + model.baseUrl, 'MIDSCENE_MODEL_BASE_URL=' + model.baseUrl,
+    'VLM_JUDGE_MODEL=qwen3.8-max', 'MIDSCENE_MODEL_NAME=vision-' + fixtureKey,
+    'MIDSCENE_RUN_DIR=' + join(fixture.root, 'midscene'),
+    'PIXELGUARD_AUTH_PATH=' + join(fixture.root, 'fixture-auth.json'),
+    'LOCALAPPDATA=' + fixture.root,
+  ].join('\n'), 'utf8');
+  const oldModel = process.env.VLM_JUDGE_MODEL;
+  process.env.VLM_JUDGE_MODEL = 'fixture-process-model';
+  t.after(() => {
+    if (oldModel === undefined) delete process.env.VLM_JUDGE_MODEL;
+    else process.env.VLM_JUDGE_MODEL = oldModel;
+  });
+  const isolated = await import(pathToFileURL(join(project, 'src/server/app.ts')).href) as typeof import('../src/server/app.js');
+  const options = { runsDir: fixture.runsDir, lockDir: fixture.lockDir };
+  const app = await isolated.createApp(options);
+  const explicit = await isolated.createApp({ ...options, env: {} });
+  try {
+    const getHealth = async (server: typeof app) => ServerHealthSchema.parse(
+      (await server.inject({ url: api + '/health', headers: { host: 'localhost' } })).json(),
+    );
+    const health = await getHealth(app);
+    assert.deepEqual(health.models, { judge: 'qwen3.8-max', vision: '[REDACTED]' });
+    assert.equal(health.modes.lab, true);
+    const offline = await getHealth(explicit);
+    assert.equal(offline.modes.lab, false);
+    assert.deepEqual(offline.models, {});
+
+    const origin = await app.listen({ host: '127.0.0.1', port: 0 });
+    const caseIds = parseLabCaseIds(['--case', 'LAB-06,LAB-07'])!;
+    for (const mode of ['lab', 'demo'] as const) {
+      const response = await fetch(origin + api + '/jobs', {
+        method: 'POST',
+        headers: { Origin: origin, 'X-PixelGuard-Token': health.sessionToken, 'Content-Type': 'application/json',
+          'Idempotency-Key': randomUUID() },
+        body: JSON.stringify({ mode, caseIds, includeMarketing: true }),
+      });
+      assert.equal(response.status, 202);
+      const { jobId } = JobSnapshotSchema.parse(await response.json());
+      const { events } = await readEvents(await fetch(origin + api + '/jobs/' + jobId + '/events'));
+      assert.equal(events.at(-1)?.type, 'job.completed');
+      const batchId = events.at(-1)?.snapshot.batchId;
+      assert.ok(batchId);
+      const directory = join(fixture.runsDir, batchId);
+      const batch = await loadRunBatch(directory);
+      const detail = BatchDetailSchema.parse(await (await fetch(origin + api + '/batches/' + batchId)).json());
+      assert.equal(batch.schemaVersion, '1.0.0');
+      assert.deepEqual(batch.records.map(({ caseId }) => caseId), caseIds);
+      const assessments = await loadAssessments(directory, batch);
+      const expected = [
+        ['skincare-input.png', 'skincare-bad-text.png', ['TEXT_ERROR', 'SUBJECT_DRIFT']],
+        ['hand-input.png', 'hand-bad-fingers.png', ['STRUCTURE_ERROR', 'VISUAL_ARTIFACT']],
+      ] as const;
+      for (const [i, record] of batch.records.entries()) {
+        const [input, output, defects] = expected[i]!;
+        const sample = async (file: string) => readFile(join(source, 'lab', 'assets', file));
+        const captured = await readFile(join(directory, record.output.image!.path));
+        assert.deepEqual(await readFile(join(directory, record.input.imagePath!)), await sample(input));
+        assert.deepEqual(captured, await sample(output));
+        for (const png of [captured, await sample(input)]) {
+          assert.ok(png.length < 100_000);
+          assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [512, 512]);
+        }
+        assert.equal(record.judge.verdict, mode === 'lab' ? 'PASS' : 'BAD');
+        assert.equal(detail.records[i]?.marketing?.score, mode === 'lab' ? 1 : i + 1);
+        assert.deepEqual(detail.records[i]?.marketing, assessments.get(record.runId)?.marketing);
+        assert.equal(assessments.get(record.runId)?.judgeRevision, 1);
+        assert.equal('marketing' in record.judge, false);
+
+        // Swap the bytes under the same filename. The judge must follow the content.
+        if (mode === 'demo') {
+          assert.deepEqual(record.judge.defects.map(({ type }) => type), defects);
+          const path = join(directory, 'images', record.caseId + '-probe.png');
+          await writeFile(path, await sample(i === 0 ? 'hand-bad-fingers.png' : 'skincare-bad-text.png'));
+          const replay = new ReplayJudge(directory);
+          const probe = { input: record.input, image: { ...record.output.image!, path: 'images/' + record.caseId + '-probe.png' } };
+          const swapped = await replay.judge(probe);
+          assert.deepEqual(swapped.defects.map(({ type }) => type), expected[1 - i]![2]);
+          assert.equal(swapped.marketing, undefined);
+          await writeFile(path, await sample(input));
+          assert.equal((await replay.judge(probe)).errorCode, 'UNKNOWN_REPLAY_SAMPLE');
+        }
+      }
+    }
+    assert.equal(model.requests.length, 2);
+    for (const request of model.requests) {
+      assert.equal(request.body.model, 'qwen3.8-max');
+      assert.equal(request.authorization, 'Bearer ' + fixtureKey);
+      assert.match(JSON.stringify(request.body.messages[0]), /marketing/);
+    }
+  } finally {
+    await app.close();
+    await explicit.close();
+  }
 });

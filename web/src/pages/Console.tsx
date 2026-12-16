@@ -63,7 +63,7 @@ export function Console() {
     setSending(true);
     try {
       if (active && job) follow(await api.stopAfterCurrentCase(job.jobId));
-      else follow(await api.startJob({ mode, caseIds, marketing }));
+      else follow(await api.startJob({ mode, caseIds, includeMarketing: marketing }));
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -115,8 +115,8 @@ export function Console() {
                 onChange={() => setSelected((current) => current.includes(item.caseId) ? current.filter((id) => id !== item.caseId) : [...current, item.caseId])} />
               <span className="mono">{item.caseId}</span><span>{item.name}</span>{item.reserved && <span className="badge">预留</span>}
             </label>)}</div>
-          {api.resetDemoData && <label className="switch-row"><input type="checkbox" role="switch" checked={marketing}
-            onChange={(event) => setMarketing(event.target.checked)} /><span>开启营销表现辅助评分<small>不改变五维客观判定</small></span></label>}
+          <label className="switch-row"><input type="checkbox" role="switch" checked={marketing}
+            onChange={(event) => setMarketing(event.target.checked)} /><span>开启营销表现辅助评分<small>不改变五维客观判定</small></span></label>
         </fieldset>
         <div className="config-footer">
           <p>已选 <strong>{caseIds.length}</strong> 条 · {target === 'lab' ? '本地靶场 LAB' : '美图设计室 MT'}</p>

@@ -15,7 +15,7 @@ export function formatBugReport(batchId: string, run: WebRunDetail): string {
   )).replace(/[!`*_[\]\\|]/g, '\\$&').replace(/[\r\n]+/g, ' ');
   const title = execution.status === 'SUCCESS' ? judge.verdict : execution.status;
   const severity = title === 'BAD' ? 'P1' : title === 'PASS' ? 'Info' : 'P2';
-  const caseArgument = /^(LAB-0[1-5]|MT-0[1-3])$/.test(caseId) ? caseId : '<用例编号>';
+  const caseArgument = /^(LAB-0[1-7]|MT-0[1-3])$/.test(caseId) ? caseId : '<用例编号>';
   return [
     '# [' + severity + '] ' + field(caseId) + ' · ' + title, '',
     '- 严重等级 ' + severity, '- 批次 ' + field(batchId), '- 用例 ' + field(caseId),
@@ -37,7 +37,7 @@ export function formatBugReport(batchId: string, run: WebRunDetail): string {
     '', '## 复现命令', '',
     ...(judge.model === 'PixelGuard Mock' ? ['模拟数据。在 Web 工作台选择对应模式及用例。', '', '```powershell', 'npm.cmd run web:mock'] :
       [...(mode === 'real' ? ['确认美图权益、登录态和模型用量后再执行。', ''] : []),
-        '```powershell', 'npm.cmd run ' + mode + (mode === 'demo' ? '' : ' -- --case ' + caseArgument)]),
+        '```powershell', 'npm.cmd run ' + mode + (mode === 'demo' && !/^LAB-0[67]$/.test(caseId) ? '' : ' -- --case ' + caseArgument)]),
     '```', '',
   ].join('\n');
 }

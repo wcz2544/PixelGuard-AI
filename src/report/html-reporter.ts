@@ -148,8 +148,8 @@ export function formatBugReportMarkdown(batch: RunBatch, record: RunRecord): str
   const severity = kind === 'bad' ? 'P1' : kind === 'pass' ? 'Info' : 'P2';
   const title = kind === 'execution' ? executionLabels[execution.status] : verdictLabels[judge.verdict];
   const mode = judge.source === 'live' ? 'LIVE VLM' : 'OFFLINE REPLAY';
-  const availableCase = batch.mode === 'lab' ? /^LAB-0[1-5]$/ : /^MT-0[1-3]$/;
-  const command = batch.mode === 'demo' ? 'npm.cmd run demo' : 'npm.cmd run ' + batch.mode
+  const availableCase = batch.mode === 'real' ? /^MT-0[1-3]$/ : /^LAB-0[1-7]$/;
+  const command = batch.mode === 'demo' && !/^LAB-0[67]$/.test(caseId) ? 'npm.cmd run demo' : 'npm.cmd run ' + batch.mode
     + ' -- --case ' + (availableCase.test(caseId) ? caseId : '<用例编号>');
   const scores = dimensionKeys.map((key) => '|' + dimensions[key] + '|' + (judge.scores?.[key] ?? '—') + '|');
   const evidence = judge.defects.map(({ type, evidence }) => '- `' + type + '`（' + defectLabels[type] + '）' + field(evidence));

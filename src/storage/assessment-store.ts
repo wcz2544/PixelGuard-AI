@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { RunBatch, RunRecord } from '../contracts.js';
-import { MarketingAssessmentSchema } from '../shared/web-contracts.js';
+import { MarketingAssessmentSchema } from '../shared/marketing.js';
+import type { MarketingAssessment } from '../shared/marketing.js';
 import { readSidecar, writeSidecar } from './sidecar.js';
 
 const AssessmentSchema = z.strictObject({
@@ -41,7 +42,8 @@ export async function loadAssessments(batchDir: string, batch: RunBatch) {
   return latestAssessments(await assessmentHistory(batchDir, batch));
 }
 
-export async function prepareAssessments(batchDir: string, before: RunBatch, changed: RunRecord[]) {
+export async function prepareAssessments(batchDir: string, before: RunBatch, changed: RunRecord[],
+  marketing: ReadonlyMap<string, MarketingAssessment> = new Map()) {
   const path = join(batchDir, 'assessments.json');
   const history = await assessmentHistory(batchDir, before);
   const assessments = latestAssessments(history);
@@ -49,8 +51,9 @@ export async function prepareAssessments(batchDir: string, before: RunBatch, cha
     judgeDigest: digest(record),
     assessment: {
       runId: record.runId,
-      judgeRevision: (assessments.get(record.runId)?.judgeRevision ?? 1) + 1,
-      marketing: assessments.get(record.runId)?.marketing,
+      judgeRevision: before.records.some(({ runId }) => runId === record.runId)
+        ? (assessments.get(record.runId)?.judgeRevision ?? 1) + 1 : 1,
+      marketing: marketing.get(record.runId) ?? assessments.get(record.runId)?.marketing,
     },
   }));
   await writeSidecar(path, AssessmentsSchema.parse({ schemaVersion: '1.0.0', assessments: history, pending }));

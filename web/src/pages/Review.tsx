@@ -64,7 +64,7 @@ function Assessment({ run }: { run: WebRunDetail }) {
       <p className="judge-summary">{judge.summary ?? '暂无有效裁判结果。'}</p>
       {judge.defects.length > 0 && <ul className="evidence">{judge.defects.map(({ type, evidence }, index) =>
         <li key={type + index}><b>{defectLabels[type]}</b><span>{evidence}</span></li>)}</ul>}
-      {run.marketing && <details className="marketing"><summary>营销表现 {run.marketing.score}/5</summary>
+      {run.marketing && <details className="marketing"><summary>营销表现辅助评估（不改变五维画质判定） · {run.marketing.score}/5</summary>
         <p>{run.marketing.rationale}</p>{run.marketing.suggestion && <p>改进建议 · {run.marketing.suggestion}</p>}
         <small className="muted">辅助评分，不影响五维客观判定 · {run.marketing.rubricVersion}</small>
       </details>}

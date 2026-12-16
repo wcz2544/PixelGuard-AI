@@ -32,7 +32,7 @@ export class JobManager {
   readonly lock: JobLock;
 
   constructor(private readonly history: HistoryIndex, private readonly runsDir: string,
-    private readonly env: NodeJS.ProcessEnv, lockDir?: string, private readonly available = (_mode: StartJobRequest['mode']) => true) {
+    private readonly env: NodeJS.ProcessEnv | undefined, lockDir?: string, private readonly available = (_mode: StartJobRequest['mode']) => true) {
     this.lock = new JobLock(lockDir);
   }
 
@@ -61,7 +61,9 @@ export class JobManager {
 
   private async admit(request: StartJobRequest, key: string, source?: Source) {
     const receiptPath = join(this.lock.directory, 'idempotency', hash(key) + '.json');
-    const fingerprint = hash(JSON.stringify({ ...request, caseIds: [...request.caseIds].sort(), source }));
+    // Keep the V2-M2 receipt format so previously persisted keys remain replayable.
+    const marketing = request.includeMarketing ?? request.marketing ?? false;
+    const fingerprint = hash(JSON.stringify({ mode: request.mode, caseIds: [...request.caseIds].sort(), marketing, source }));
     const existing = async () => {
       const receipt = await readSidecar(receiptPath, Receipt);
       if (!receipt) return undefined;
@@ -126,7 +128,8 @@ export class JobManager {
         this.lock.beginReal(snapshot.jobId);
         needsRecovery = true;
       }
-      const options = { runsDir: this.runsDir, caseIds: request.caseIds, observer, env: this.env };
+      const options = { runsDir: this.runsDir, caseIds: request.caseIds, observer, env: this.env,
+        includeMarketing: request.includeMarketing ?? request.marketing };
       const result = request.mode === 'demo' ? await runLabDemo(this.runsDir, { ...options, headed: false }) :
         request.mode === 'lab' ? await runLabLive(options) : await runMeituReal(options);
       outcome = terminal?.type === 'job.stopped' ? 'job.stopped' : 'job.completed';

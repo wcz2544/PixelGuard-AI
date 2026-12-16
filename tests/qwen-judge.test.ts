@@ -132,3 +132,25 @@ test('QwenJudge 记录 HTTP、JSON、网络和超时错误，结果及日志不�
     assert.ok(!JSON.stringify(result).includes(apiKey) && !JSON.stringify(result).includes(midsceneKey));
   }
 });
+
+test('QwenJudge 在同一请求评估营销，缺失或异常营销字段不影响五维 PASS', async (t) => {
+  const valid = { score: 1, rationale: '背景留白过少', suggestion: '泄露字段 ' + apiKey };
+  const examples = [valid, undefined, { score: 0, rationale: '' }, { score: 3, rationale: ' ' }, valid];
+  const server = await mockOpenAI((_request, response) => {
+    sendCompletion(response, JSON.stringify({
+      scores: goodScores, summary: '五维合格', defects: [], marketing: examples.shift(),
+    }));
+  });
+  t.after(server.close);
+  const judge = createJudge(server.baseUrl);
+  for (let i = 0; i < 5; i++) {
+    const { marketing, ...result } = await judge.judge({ ...input, includeMarketing: i < 4 });
+    assert.equal(server.requests.length, i + 1);
+    assert.equal(VlmJudgeResultSchema.parse(result).verdict, 'PASS');
+    assert.deepEqual(result.scores, goodScores);
+    assert.deepEqual(marketing, i === 0 ? {
+      score: 1, rationale: valid.rationale, suggestion: '[REDACTED]', rubricVersion: 'marketing-1.0',
+    } : undefined);
+    assert.equal(String(server.requests.at(-1)?.body.messages[0]?.content).includes('marketing'), i < 4);
+  }
+});

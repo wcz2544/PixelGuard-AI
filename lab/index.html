@@ -122,7 +122,12 @@
       if (fault === 'timeout') return;
 
       setTimeout(() => {
-        result.src = fault === 'bad_anatomy' ? '/assets/bad-anatomy.png' : '/assets/good.png';
+        const badImages = new Map([
+          ['bad_anatomy', '/assets/bad-anatomy.png'],
+          ['text_corruption', '/assets/skincare-bad-text.png'],
+          ['hand_deformation', '/assets/hand-bad-fingers.png'],
+        ]);
+        result.src = badImages.get(fault) ?? '/assets/good.png';
         result.hidden = false;
         resultEmpty.hidden = true;
         setStatus('success', '商品图已生成');

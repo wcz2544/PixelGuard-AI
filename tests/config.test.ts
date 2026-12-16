@@ -62,7 +62,7 @@ test('认证文件和持久化目录拦截仓库内路径、相对路径和仓�
   const directory = await mkdtemp(join(tmpdir(), 'PixelGuard paths（本地验证） '));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const link = join(directory, 'joined-repo');
-  await symlink(root, link, 'junction');
+  await symlink(root, link, process.platform === 'win32' ? 'junction' : 'dir');
   for (const path of [join(root, 'auth', 'future.json'), 'auth/future.json', join(link, 'missing', 'future.json')]) {
     assert.throws(() => assertAuthStatePath(path), /仓库外的绝对路径/);
     assert.throws(() => loadConfig('demo', { PIXELGUARD_AUTH_PATH: path }), /仓库外的绝对路径/);
@@ -76,7 +76,7 @@ test('默认读取仅以临时项目的非空 .env 项覆盖系统环境，显�
   t.after(() => rm(directory, { recursive: true, force: true }));
   await mkdir(join(directory, 'src'));
   await copyFile(join(root, 'src', 'config.ts'), join(directory, 'src', 'config.ts'));
-  await symlink(join(root, 'node_modules'), join(directory, 'node_modules'), 'junction');
+  await symlink(join(root, 'node_modules'), join(directory, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   await writeFile(join(directory, 'package.json'), '{"type":"module"}', 'utf8');
   await writeFile(join(directory, '.env'), 'DASHSCOPE_API_KEY=fixture-project-key\nMEITU_ENTRY_URL=" "\n', 'utf8');
   const environment = {

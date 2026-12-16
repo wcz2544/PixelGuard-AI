@@ -45,6 +45,14 @@ test('真实 Fastify、Chromium、巡检 SSE、卷帘对比与刷新后人工复
         await page.getByText('历史批次已刷新').waitFor();
 
         await page.getByRole('link', { name: '巡检控制台' }).click();
+        const marketing = page.getByRole('switch', { name: /开启营销表现辅助评分/ });
+        assert.equal(await marketing.isChecked(), false);
+        await marketing.check();
+        for (const name of [/LAB-06/, /LAB-07/]) {
+          const caseOption = page.getByRole('checkbox', { name });
+          assert.equal(await caseOption.isEnabled(), true);
+          assert.equal(await caseOption.isChecked(), false);
+        }
         await page.getByRole('button', { name: '开始巡检' }).click();
         const log = page.getByRole('log', { name: '实时运行日志' });
         await log.getByText('开始自动化执行并等待成图', { exact: false }).first().waitFor();
@@ -63,6 +71,9 @@ test('真实 Fastify、Chromium、巡检 SSE、卷帘对比与刷新后人工复
         await badCase.click();
         await page.waitForURL((url) => url.searchParams.get('run')?.endsWith('-LAB-03-1') === true);
         await badCase.and(page.locator('[aria-current="true"]')).waitFor();
+        const assessment = page.getByText('营销表现辅助评估（不改变五维画质判定） · 2/5', { exact: true });
+        await assessment.click();
+        await page.getByText('多余杯柄和破损标贴影响购买判断。', { exact: true }).waitFor();
         const wipe = page.getByRole('button', { name: '卷帘对比', exact: true });
         await wipe.getByText('推荐').waitFor();
         assert.ok(await wipe.evaluate((button) => button.getBoundingClientRect().height) >= 54);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Activity, Boxes, ClipboardCheck, LayoutDashboard, Moon, Play, RefreshCw, RotateCcw, ShieldCheck, Sun } from 'lucide-react';
-import { Link, NavLink, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Link, NavLink, Route, Routes } from 'react-router-dom';
 import { useWorkspace } from './api/workspace.js';
 import { jobIsActive } from '../../src/shared/job-state.js';
 import { Modal, Notice } from './components/ui.js';
@@ -15,6 +16,12 @@ const navigation = [
   { path: '/batches', label: '批次与复核', icon: ClipboardCheck },
   { path: '/cases', label: '用例与素材', icon: Boxes },
 ];
+
+export function WorkspaceRouter({ children }: { children: ReactNode }) {
+  return import.meta.env.VITE_ROUTER_MODE === 'hash'
+    ? <HashRouter>{children}</HashRouter>
+    : <BrowserRouter basename={import.meta.env.BASE_URL}>{children}</BrowserRouter>;
+}
 
 export function App() {
   const { api, job, reset, refresh } = useWorkspace();
@@ -90,7 +97,7 @@ export function App() {
       </main>
     </div>
     {confirm && <Modal title="恢复演示数据" close={() => setConfirm(false)}>
-      <p>恢复 4 个初始批次，并清除本浏览器中的模拟巡检记录和人工复核。</p>
+      <p>恢复初始演示批次，并清除本浏览器中的模拟巡检记录和人工复核。</p>
       <div className="row end"><button onClick={() => setConfirm(false)}>取消</button><button className="primary" onClick={() => void resetDemo()}>确认恢复</button></div>
     </Modal>}
   </div>;

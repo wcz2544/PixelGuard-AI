@@ -3,14 +3,15 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, errors } from 'playwright';
 import type { Page } from 'playwright';
+import { labInputFiles, labOutputFiles } from '../../cases/lab-cases.js';
 import type { LabFault } from '../../cases/lab-cases.js';
 import type { Config } from '../config.js';
 import type { ExecutionResult, TargetAdapter, TestCase } from '../contracts.js';
 import { locateWithMidscene } from './midscene-locator.js';
 import type { VisualLocator } from './midscene-locator.js';
 
-const inputAsset = fileURLToPath(new URL('../../lab/assets/input.png', import.meta.url));
-const resultAssets = new Set(['/assets/good.png', '/assets/bad-anatomy.png']);
+const assetsDir = fileURLToPath(new URL('../../lab/assets/', import.meta.url));
+const resultAssets = new Set(labOutputFiles.map((file) => '/assets/' + file));
 const generationTimeoutMs = 3000;
 const generateDescription = '用于提交商品图任务的主按钮，文案为“开始生成”或“立即创作”';
 
@@ -30,9 +31,9 @@ export class LabAdapter implements TargetAdapter {
     private readonly options: LabAdapterOptions = { useMidscene: false },
   ) {}
 
-  async execute(testCase: TestCase & { fault?: LabFault; visualGenerate?: boolean }): Promise<ExecutionResult> {
+  async execute(testCase: TestCase & { fault?: LabFault; inputAssetFile?: typeof labInputFiles[number]; visualGenerate?: boolean }): Promise<ExecutionResult> {
     const started = performance.now();
-    const { caseId, input, fault } = testCase;
+    const { caseId, input, fault, inputAssetFile = 'input.png' } = testCase;
     if (testCase.target !== this.target || !/^[A-Za-z0-9_-]+$/.test(caseId)) {
       throw new Error('靶场用例的目标或用例编号无效。');
     }
@@ -40,6 +41,8 @@ export class LabAdapter implements TargetAdapter {
     if (input.imagePath !== 'images/' + inputName) {
       throw new Error('靶场原图路径必须位于批次的 images 目录。');
     }
+    if (!labInputFiles.includes(inputAssetFile)) throw new Error('靶场原图不在素材白名单中。');
+    const inputAsset = join(assetsDir, inputAssetFile);
     const imagesDir = join(this.batchDir, 'images');
     await mkdir(imagesDir, { recursive: true });
     await copyFile(inputAsset, join(imagesDir, inputName));

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { labCases } from '../cases/lab-cases.js';
+import { allLabCases, labCases } from '../cases/lab-cases.js';
 import { meituCases } from '../cases/meitu-cases.js';
 import { startLabServer } from '../lab/server.js';
 import { assertMidsceneRunDir, loadConfig } from './config.js';
@@ -13,7 +13,8 @@ import { ReplayJudge } from './judges/replay-judge.js';
 import { HtmlReporter } from './report/html-reporter.js';
 import { advanceJob, initialJob } from './shared/job-state.js';
 import type { JobEvent, JobEventType } from './shared/web-contracts.js';
-import { prepareAssessments } from './storage/assessment-store.js';
+import type { MarketingAssessment } from './shared/marketing.js';
+import { loadAssessments, prepareAssessments } from './storage/assessment-store.js';
 import { loadRunBatch, saveRunBatch } from './storage/json-store.js';
 import { LabAdapter } from './targets/lab-adapter.js';
 import { MeituAdapter } from './targets/meitu-adapter.js';
@@ -34,6 +35,7 @@ interface BatchRunOptions {
   env?: NodeJS.ProcessEnv;
   visualLocator?: VisualLocator;
   observer?: RunnerObserver;
+  includeMarketing?: boolean;
 }
 
 interface MeituRealOptions extends BatchRunOptions {
@@ -44,35 +46,35 @@ interface MeituRealOptions extends BatchRunOptions {
 }
 
 function selectLabCases(caseIds?: string[]) {
-  const selected = caseIds === undefined ? labCases : labCases.filter(({ caseId }) => caseIds.includes(caseId));
+  const selected = caseIds === undefined ? labCases : allLabCases.filter(({ caseId }) => caseIds.includes(caseId));
   if (!selected.length || (caseIds && selected.length !== new Set(caseIds).size)) {
-    throw new Error('请指定有效的靶场用例编号 LAB-01 至 LAB-05。');
+    throw new Error('请指定有效的靶场用例编号 LAB-01 至 LAB-07。');
   }
   return selected;
 }
 
-export async function runLabDemo(runsDir: string, options?: boolean | Pick<BatchRunOptions, 'headed' | 'caseIds' | 'observer'>) {
-  const { headed, caseIds, observer } = typeof options === 'boolean' ? { headed: options } : (options ?? {});
+export async function runLabDemo(runsDir: string, options?: boolean | Pick<BatchRunOptions, 'headed' | 'caseIds' | 'observer' | 'includeMarketing'>) {
+  const { headed, caseIds, observer, includeMarketing } = typeof options === 'boolean' ? { headed: options } : (options ?? {});
   return runLabBatch('demo', runsDir, selectLabCases(caseIds), (url, batchDir) => ({
     adapter: new LabAdapter(url, batchDir, headed),
     judge: new ReplayJudge(batchDir),
-  }), observer);
+  }), observer, includeMarketing);
 }
 
 export async function runLabLive(options: BatchRunOptions = {}) {
-  const { runsDir = defaultRunsDir, headed, caseIds, env, visualLocator, observer } = options;
+  const { runsDir = defaultRunsDir, headed, caseIds, env, visualLocator, observer, includeMarketing } = options;
   const selected = selectLabCases(caseIds);
   const config = loadConfig('lab', env);
   assertMidsceneRunDir(config.midsceneRunDir);
   return runLabBatch('lab', runsDir, selected, (url, batchDir) => ({
     adapter: new LabAdapter(url, batchDir, headed, { useMidscene: true, config, visualLocator }),
     judge: new QwenJudge(config, batchDir),
-  }), observer);
+  }), observer, includeMarketing);
 }
 
 export async function runMeituReal(options: MeituRealOptions = {}) {
   const { runsDir = defaultRunsDir, headed, all, caseIds, env, visualLocator, entryUrl,
-    generationTimeoutMs, pollIntervalMs, observer } = options;
+    generationTimeoutMs, pollIntervalMs, observer, includeMarketing } = options;
   if (all && caseIds !== undefined) throw new Error('请单独使用 --all 或 --case。');
   const ids = new Set(caseIds ?? ['MT-01']);
   const selected = all ? meituCases : meituCases.filter(({ caseId }) => ids.has(caseId));
@@ -85,7 +87,7 @@ export async function runMeituReal(options: MeituRealOptions = {}) {
     const batch = await createBatchDirectory('real', runsDir);
     return runBatch('real', batch, selected, new MeituAdapter({
       config, batchDir: batch.batchDir, headed, entryUrl, locate: visualLocator, generationTimeoutMs, pollIntervalMs,
-    }), new QwenJudge(config, batch.batchDir), emit, observer);
+    }), new QwenJudge(config, batch.batchDir), emit, observer, includeMarketing);
   });
 }
 
@@ -103,6 +105,7 @@ export async function rejudgeBatch(batchDir: string, options: {
   }
   const selected = batch.records.filter(({ runId, execution, output, judge }) =>
     (!ids || ids.has(runId)) && execution.status === 'SUCCESS' && output.image && (options.force || judge.status !== 'SUCCESS'));
+  const assessments = await loadAssessments(directory, before);
   return observe(batch.mode, selected.map(({ caseId }) => caseId), options.observer, async (emit) => {
     let judge: ImageJudge | undefined;
     for (const record of selected) {
@@ -114,12 +117,16 @@ export async function rejudgeBatch(batchDir: string, options: {
       emit('judge.started', caseId);
       judge ??= options.judgeFactory?.(directory) ??
         new QwenJudge(loadConfig(batch.mode === 'demo' ? 'lab' : batch.mode, options.env), directory);
-      const result = VlmJudgeResultSchema.parse(await judge.judge({ input, image: image! }));
+      const { marketing, ...judgment } = await judge.judge({
+        input, image: image!, includeMarketing: !!assessments.get(record.runId)?.marketing,
+      });
+      const result = VlmJudgeResultSchema.parse(judgment);
       emit('judge.completed', caseId);
       if (result.status === 'SUCCESS' || record.judge.status !== 'SUCCESS') {
         const prior = structuredClone(batch);
         record.judge = result;
-        const finalize = result.status === 'SUCCESS' ? await prepareAssessments(directory, prior, [record]) : undefined;
+        const finalize = result.status === 'SUCCESS' ? await prepareAssessments(directory, prior, [record],
+          marketing ? new Map([[record.runId, marketing]]) : undefined) : undefined;
         await saveRunBatch(directory, batch);
         await finalize?.();
       }
@@ -137,14 +144,14 @@ async function runLabBatch(
   runsDir: string,
   cases: typeof labCases,
   createPipeline: (url: string, batchDir: string) => { adapter: LabAdapter; judge: ReplayJudge | QwenJudge },
-  observer?: RunnerObserver,
+  observer?: RunnerObserver, includeMarketing?: boolean,
 ) {
   return observe(mode, cases.map(({ caseId }) => caseId), observer, async (emit) => {
     const batch = await createBatchDirectory(mode, runsDir);
     const server = await startLabServer();
     try {
       const { adapter, judge } = createPipeline(server.url, batch.batchDir);
-      return { ...await runBatch(mode, batch, cases, adapter, judge, emit, observer), labUrl: server.url };
+      return { ...await runBatch(mode, batch, cases, adapter, judge, emit, observer, includeMarketing), labUrl: server.url };
     } finally {
       await server.close();
     }
@@ -185,7 +192,7 @@ async function createBatchDirectory(mode: Mode, runsDir: string) {
 async function runBatch(
   mode: Mode, { batchDir, batchId, createdAt }: Awaited<ReturnType<typeof createBatchDirectory>>,
   cases: readonly TestCase[], adapter: TargetAdapter, judge: ReplayJudge | QwenJudge,
-  emit: Emit, observer?: RunnerObserver,
+  emit: Emit, observer?: RunnerObserver, includeMarketing?: boolean,
 ) {
   const records: RunRecord[] = [];
   const makeBatch = () => RunBatchSchema.parse({
@@ -202,10 +209,11 @@ async function runBatch(
     if (execution.fallbackUsed) emit('execution.fallback', testCase.caseId, { execution });
     emit('execution.completed', testCase.caseId);
     let judgment = judge.skipped();
+    let marketing: MarketingAssessment | undefined;
     emit('judge.started', testCase.caseId);
     if (execution.status === 'SUCCESS') {
       if (!output.image) throw new Error(testCase.caseId + ' 执行成功但缺少成图。');
-      judgment = await judge.judge({ input: testCase.input, image: output.image });
+      ({ marketing, ...judgment } = await judge.judge({ input: testCase.input, image: output.image, includeMarketing }));
     }
     emit('judge.completed', testCase.caseId);
     const record = RunRecordSchema.parse({
@@ -221,8 +229,11 @@ async function runBatch(
       durationMs: Math.round(performance.now() - started),
       judge: judgment,
     });
+    const finalize = marketing ? await prepareAssessments(batchDir, makeBatch(), [record],
+      new Map([[record.runId, marketing]])) : undefined;
     records.push(record);
-    if (observer) await saveRunBatch(batchDir, makeBatch());
+    if (observer || finalize) await saveRunBatch(batchDir, makeBatch());
+    await finalize?.();
     emit('case.completed', testCase.caseId, record);
     if (observer?.shouldStopAfterCurrentCase?.()) break;
   }

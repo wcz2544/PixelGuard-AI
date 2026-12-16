@@ -45,7 +45,10 @@ export class MockApiClient implements ApiClient {
     if (stored) {
       try {
         const parsed = z.array(BatchDetailSchema).safeParse(JSON.parse(stored));
-        if (parsed.success) return parsed.data;
+        if (parsed.success) {
+          const savedIds = new Set(parsed.data.map(({ batchId }) => batchId));
+          return [...this.baseline.filter(({ batchId }) => !savedIds.has(batchId)), ...parsed.data];
+        }
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
       }
@@ -167,7 +170,7 @@ export class MockApiClient implements ApiClient {
       job.snapshot.currentCaseId = item.caseId;
       state.status = 'RUNNING';
       this.emit(job, 'case.started', '排队就绪 · ' + item.name, 'waiting');
-      const run = makeRun(batchId, item, request.mode, date(), { marketing: request.marketing, attempt });
+      const run = makeRun(batchId, item, request.mode, date(), { marketing: request.includeMarketing ?? request.marketing, attempt });
       await delay(step / 2);
       this.emit(job, 'execution.started', '执行模拟页面操作，提交生成请求', 'automation');
       if (run.replaySteps) {
@@ -252,10 +255,10 @@ export class MockApiClient implements ApiClient {
   }
 
   async retryCase(request: RetryRequest) {
-    const { batchId, runId, marketing } = RetryRequestSchema.parse(request);
+    const { batchId, runId, includeMarketing, marketing } = RetryRequestSchema.parse(request);
     const { batch, run } = this.findRun(runId);
     if (batch.batchId !== batchId) throw new MockError(404, 'RUN_NOT_FOUND', '来源批次与运行记录不匹配');
-    return this.launch({ mode: batch.mode, caseIds: [run.record.caseId], marketing: marketing ?? !!run.marketing },
+    return this.launch({ mode: batch.mode, caseIds: [run.record.caseId], includeMarketing: includeMarketing ?? marketing ?? !!run.marketing },
       { batchId, runId, attempt: run.record.attempt + 1 });
   }
 

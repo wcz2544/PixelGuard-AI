@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { MarketingAssessment } from './shared/marketing.js';
 
 export const SCHEMA_VERSION = '1.0.0';
 
@@ -150,6 +151,7 @@ export type ExecutionResult = Pick<RunRecord, 'durationMs' | 'execution' | 'outp
 export interface JudgeInput {
   input: RunRecord['input'];
   image: NonNullable<RunRecord['output']['image']>;
+  includeMarketing?: boolean;
 }
 
 export interface TargetAdapter {
@@ -157,8 +159,10 @@ export interface TargetAdapter {
   execute(testCase: TestCase): Promise<ExecutionResult>;
 }
 
+export type JudgeResult = VlmJudgeResult & { marketing?: MarketingAssessment };
+
 export interface ImageJudge {
-  judge(input: JudgeInput): Promise<VlmJudgeResult>;
+  judge(input: JudgeInput): Promise<JudgeResult>;
 }
 
 export interface RunStore {

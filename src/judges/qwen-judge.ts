@@ -3,12 +3,20 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import type { Config } from '../config.js';
 import { DefectSchema, ScoresSchema, computeVerdict } from '../contracts.js';
-import type { ImageJudge, JudgeInput, VlmJudgeResult } from '../contracts.js';
+import type { ImageJudge, JudgeInput, JudgeResult, VlmJudgeResult } from '../contracts.js';
+
+import { marketingRubricVersion, MarketingAssessmentSchema } from '../shared/marketing.js';
+
+const ModelMarketingSchema = MarketingAssessmentSchema.omit({ rubricVersion: true }).extend({
+  rationale: z.string().trim().min(1), suggestion: z.string().trim().min(1).optional(),
+});
+const marketingRubric = '另在同一个 JSON 对象中给出 marketing 字段，包含 score（1 至 5 的整数）、rationale（中文理由）及可选 suggestion（中文建议）。独立评估商品辨识、卖点表达和投放适用性，营销分不得影响上述五维评分。';
 
 const ModelJudgmentSchema = z.object({
   scores: ScoresSchema,
   defects: z.array(DefectSchema),
   summary: z.string().trim().min(1),
+  marketing: z.unknown().optional(),
 });
 const CompletionSchema = z.object({
   choices: z.tuple([z.object({ message: z.object({ content: z.string() }) })], z.unknown()),
@@ -34,7 +42,7 @@ export class QwenJudge implements ImageJudge {
     private readonly timeoutMs = 90_000,
   ) {}
 
-  async judge({ input, image }: JudgeInput): Promise<VlmJudgeResult> {
+  async judge({ input, image, includeMarketing = false }: JudgeInput): Promise<JudgeResult> {
     const { dashscopeApiKey, dashscopeBaseUrl, vlmJudgeModel } = this.config;
     if (!dashscopeApiKey) return this.failed('JUDGE_MISSING_API_KEY');
 
@@ -75,7 +83,7 @@ export class QwenJudge implements ImageJudge {
           temperature: 0,
           enable_thinking: false,
           response_format: { type: 'json_object' },
-          messages: [{ role: 'system', content: rubric }, { role: 'user', content }],
+          messages: [{ role: 'system', content: includeMarketing ? rubric + '\n' + marketingRubric : rubric }, { role: 'user', content }],
         }),
       });
       if (!response.ok) {
@@ -92,8 +100,14 @@ export class QwenJudge implements ImageJudge {
       const completion = CompletionSchema.parse(JSON.parse(responseText));
       const raw = completion.choices[0].message.content.trim();
       const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(raw);
-      const { scores, defects, summary } = ModelJudgmentSchema.parse(JSON.parse(fenced?.[1] ?? raw));
+      const { scores, defects, summary, marketing } = ModelJudgmentSchema.parse(JSON.parse(fenced?.[1] ?? raw));
+      const auxiliary = includeMarketing ? ModelMarketingSchema.safeParse(marketing) : undefined;
       return {
+        ...(auxiliary?.success && { marketing: {
+          score: auxiliary.data.score, rationale: this.redact(auxiliary.data.rationale),
+          suggestion: auxiliary.data.suggestion && this.redact(auxiliary.data.suggestion),
+          rubricVersion: marketingRubricVersion,
+        } }),
         ...this.skipped(), status: 'SUCCESS', scores, verdict: computeVerdict(scores),
         defects: defects.map(({ type, evidence }) => ({ type, evidence: this.redact(evidence) })),
         summary: this.redact(summary),

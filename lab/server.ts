@@ -3,8 +3,10 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { labAssetFiles } from '../cases/lab-cases.js';
+
 const labDir = fileURLToPath(new URL('./', import.meta.url));
-const pngRoutes = ['/assets/input.png', '/assets/good.png', '/assets/bad-anatomy.png'];
+const pngRoutes = labAssetFiles.map((file) => '/assets/' + file);
 
 export async function startLabServer(): Promise<{ url: string; close: () => Promise<void> }> {
   // 固定路由只提供靶场文件，请求路径不参与本地文件寻址。

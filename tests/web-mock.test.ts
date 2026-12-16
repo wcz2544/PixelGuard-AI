@@ -42,12 +42,12 @@ test('Web 契约、分母、任务互斥、停止归档和并发复核版本', {
   const local = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => { storage.set(key, value); } };
   const api = new MockApiClient(local);
   const initial = OverviewSchema.parse(await api.getOverview());
-  assert.equal(initial.recentBatches.length, 4);
-  assert.equal(initial.metrics.totalCases, 15);
-  assert.equal(initial.metrics.executionSuccessRate, 11 / 15);
-  assert.equal(initial.metrics.badRate, 2 / 11);
-  assert.equal(initial.metrics.pendingCount, 3);
-  assert.equal((await api.getOverview({ range: '7d' })).trend.length, 3);
+  assert.equal(initial.recentBatches.length, 5);
+  assert.equal(initial.metrics.totalCases, 18);
+  assert.equal(initial.metrics.executionSuccessRate, 14 / 18);
+  assert.equal(initial.metrics.badRate, 5 / 14);
+  assert.equal(initial.metrics.pendingCount, 6);
+  assert.equal((await api.getOverview({ range: '7d' })).trend.length, 4);
 
   const historical = BatchDetailSchema.parse(await api.getBatch('PG-LAB-126'));
   const bad = historical.records.find(({ record }) => record.caseId === 'LAB-03');
@@ -60,7 +60,7 @@ test('Web 契约、分母、任务互斥、停止归档和并发复核版本', {
   const saved = await api.saveReview(payload);
   assert.equal(saved.effectiveVerdict, 'PASS');
   assert.equal(saved.record.judge.verdict, 'BAD');
-  assert.equal((await api.getOverview()).metrics.pendingCount, 2);
+  assert.equal((await api.getOverview()).metrics.pendingCount, 5);
   assert.equal((await api.getOverview()).metrics.badRate, initial.metrics.badRate);
   await assert.rejects(api.saveReview(payload), /409 STALE_REVIEW/);
   const updated = await api.rejudgeCase({ runId: bad.record.runId, judgeRevision: 1 });
@@ -245,7 +245,7 @@ test('Chromium 验收静态构建、全站巡检与人工复核闭环', { timeou
   await page.getByRole('button', { name: '确认恢复' }).click();
   await page.getByText('已恢复初始演示数据').waitFor();
   await page.getByRole('link', { name: '质量概览', exact: true }).click();
-  await page.getByText('4 个批次 · 按执行次数计').waitFor();
+  await page.getByText('5 个批次 · 按执行次数计').waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 
