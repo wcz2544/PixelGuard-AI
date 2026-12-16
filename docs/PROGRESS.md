@@ -160,10 +160,18 @@ Antigravity 已完成 M4 独立终审，PixelGuard AI 正式发布 `v1.0.0`。
 - Fastify 默认使用项目配置优先级。验收使用隔离复制的工程、临时配置和本地 OpenAI 兼容服务，覆盖模型名脱敏、显式环境隔离、扩展用例原图和成图逐字节比对，以及交换捕获内容后的缺陷匹配。
 - 营销评估默认关闭。开启时同次请求取营销字段，评分存于 `assessments.json`。覆盖营销 1 分仍为五维 `PASS`、异常营销字段保留五维分、复核页展开以及可见营销证据。
 - Pages 构建输出 `dist/pages/`，含 8 张与仓库原图逐字节一致的 PNG。Playwright 以纯静态 HTTP 挂载验证六张对比 PNG 解码为 512×512，验证 Hash 深链接刷新、扩展用例模拟巡检、零 404 和零外部请求。
-- Ubuntu 和 Windows Actions 配置已纳入本地审查。Ubuntu 执行及远程 Pages 部署留待 GitHub 工作流验收。发布、仓库 About 地址及标签由 Antigravity 终审后处理。
+- Ubuntu 执行及远程 Pages 部署由 GitHub 工作流验收。
 
 | V2-M3 本地验收 | Windows · Node.js 24.15.0 |
 | --- | --- |
 | `npm.cmd run gate:v2` | 13 个检查通过。V1 七步内含 47 项单元及离线 Mock 测试（原 46 项与新增 1 项）和三轮共 15 次默认 Demo 用例。静态报告交互、中文路径迁移和 Schema 检查通过。 |
 | Web 与 API | Web 3 项、Fastify API 5 项、真实 Chromium 与 Fastify 端到端 1 项通过。模型与目标站均为本地夹具，付费模型调用和真实美图访问为 0。 |
 | 两个 CLI 入口 | 在隔离工程调用 Demo 和 Lab 的 `--case LAB-06,LAB-07`，两次均归档两条成功成图的 `BAD` 记录。Lab 发送两次环回 Mock HTTP 请求。 |
+
+### V2-M3 终审与正式发布
+
+Antigravity 已完成 V2-M3 终审与独立验证，PixelGuard AI 正式发布 `v2.0.0`。
+
+- 逐张确认护肤品文字损坏和手持六指畸形用例的四张原创 PNG 清晰达标。
+- 审查通过 `.github/workflows/ci.yml` 和 `.github/workflows/pages.yml`，实测 `createApp()` 自动读取本机 `.env` 中的 `qwen3.8-max` 配置。
+- 终审全 Git 历史防泄密扫描命中 0 项。

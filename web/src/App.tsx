@@ -72,7 +72,7 @@ export function App() {
       </Link>
       <nav aria-label="一级导航">{navigation.map(({ path, label, icon: Icon }) =>
         <NavLink to={path} end={path === '/'} key={path}><Icon size={17} /><span>{label}</span></NavLink>)}</nav>
-      <div className="sidebar-foot"><span className="version-dot" /> v2.0.0-alpha</div>
+      <div className="sidebar-foot"><span className="version-dot" /> v2.0.0</div>
     </aside>
     <div className="workspace">
       <header className="topbar">
