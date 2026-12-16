@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - run: npm run schema:check
+      - run: npm test
+      - run: npm run test:smoke
+      - run: npm run test:report
+      - run: npm run test:portable
+      - run: npm run web:typecheck
+      - run: npm run web:build
+      - run: npm run web:build:pages
+      - run: npm run web:test
+      - run: npm run test:server
+      - run: npm run web:test:e2e
+      - run: npm run secrets:check
+
+  windows:
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm.cmd ci
+      - run: npx.cmd playwright install chromium
+      - run: npm.cmd run gate:v2

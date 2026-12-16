@@ -3,7 +3,9 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const npmCli = process.env.npm_execpath;
-const steps = ['typecheck', 'schema:check', 'test', 'test:smoke', 'test:report', 'test:portable', 'secrets:check'] as const;
+const steps = process.argv.includes('--v2')
+  ? ['gate', 'web:typecheck', 'web:build', 'web:build:pages', 'web:test', 'test:server', 'web:test:e2e']
+  : ['typecheck', 'schema:check', 'test', 'test:smoke', 'test:report', 'test:portable', 'secrets:check'];
 const summary: string[] = [];
 let failed = false;
 

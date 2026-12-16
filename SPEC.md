@@ -1,4 +1,4 @@
-# PixelGuard AI V1 规格
+# PixelGuard AI 工程规格
 
 ## D01 技术栈
 
@@ -68,3 +68,12 @@ V1 面向单目标巡检、可复现样例、逐次图像质量判定以及静�
 | M2 | 本地零依赖故障注入靶场、Playwright 自动化、ReplayJudge、JSON 存储、基础静态 HTML 看板 | 离线 `demo` 覆盖本地执行、裁判回放、结果持久化和报告生成，形成首个安全回退点 `v0.2.0` |
 | M3 | 百炼 `qwen3-vl-plus`、Midscene 视觉定位、QwenJudge 五维裁判、合规登录态复用、美图 `MT-01` 至 `MT-03` | 验证视觉定位自愈和五维裁判，三个真实用例有可核查结果，里程碑版本为 `v0.3.0` |
 | M4 | HTML 看板打磨，包含 SVG 五维雷达图、原图与生成图对比、一键复制标准 Bug 单和可选 Midscene 回放链接，完成中文目录迁移验收与开源发布 | 迁移至含中文、空格和括号的路径验收报告，发布 `v1.0.0` |
+
+## V2 工作台与发布契约
+
+- V2-M1 提供 Mock 工作台和共享 Web DTO。V2-M2 接入本机 Fastify、SSE 巡检事件、历史索引和人工复核。V2-M3 补齐扩展靶场、可选营销评估和双平台发布验证。
+- `demo` 和 `lab` 默认执行 `LAB-01` 至 `LAB-05`。显式 `--case` 或 Web 选择可执行 `LAB-06`（`text_corruption`）与 `LAB-07`（`hand_deformation`）。每次执行复制对应商品原图，ReplayJudge 以捕获 PNG 的内容匹配固定样本。
+- `StartJobRequest.includeMarketing` 默认为关闭。开启时实时裁判在同一请求追加营销评分要求。合法结果带 1–5 的整数分、理由、可选建议和营销 Rubric 版本。营销字段缺失或校验失败时仍保留有效五维结论。
+- `runs.json` 和其 JSON Schema 保留 `1.0.0`。营销评估随裁判版本写入 `assessments.json`，通过 `WebRunDetail.marketing` 提供给折叠卡片。复核留在 `reviews.json`，任务元数据留在 `job.json`。
+- Fastify 默认使用项目 `.env` 的非空值覆盖进程环境，健康接口只提供脱敏模型名。显式注入环境的调用完全按注入值解析。
+- 本地 Web 使用浏览器路由和 Fastify API。Pages 使用 `/PixelGuard-AI/`、Hash 路由和 Mock API。部署产物只包含静态工作台与仓库自有的靶场 PNG。CI 使用 Node.js 24，在 Ubuntu 和 Windows 跑离线门禁。
