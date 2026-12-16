@@ -135,7 +135,9 @@ main { max-width: 1660px; margin: 0 auto; padding: 25px 26px 36px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
 .section-head > .muted { font-size: 11px; }
 .filter-bar { display: flex; align-items: center; gap: 10px 15px; flex-wrap: wrap; margin-bottom: 15px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.filter-bar label { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+.filter-bar label { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--muted); font-size: 12px; }
+/* 原生下拉框的固有宽度取决于最长选项，允许它在标签内收缩。 */
+.filter-bar select, .defect-filter select { min-width: 0; max-width: 100%; }
 .filter-bar > .muted { margin-left: auto; font-size: 11px; }
 .empty { display: grid; min-height: 88px; gap: 5px; place-content: center; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
 .empty strong { color: var(--text); }
@@ -228,6 +230,7 @@ progress::-moz-progress-bar { background: var(--blue); border-radius: 9px; }
 .terminal-fallback { color: #63d9f1; }
 
 .review-toolbar { gap: 8px; }
+.review-toolbar .text-link { min-width: 0; overflow-wrap: anywhere; }
 .review-shortcuts { margin-left: auto; }
 .review-grid { display: grid; grid-template-columns: minmax(219px, 264px) minmax(0, 1fr); gap: 13px; align-items: start; }
 .review-list { position: sticky; top: calc(var(--top-height) + 10px); }
@@ -238,7 +241,7 @@ progress::-moz-progress-bar { background: var(--blue); border-radius: 9px; }
 .segmented { border-radius: 7px; padding: 3px; background: var(--canvas); border: 1px solid var(--line); }
 .segmented button { border-color: transparent; background: transparent; }
 .chips button[aria-pressed="true"], .segmented button[aria-pressed="true"] { background: var(--active); color: var(--link); border-color: var(--line-strong); }
-.defect-filter { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; }
+.defect-filter { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--muted); font-size: 11px; }
 .defect-filter select { flex: 1; min-height: 29px; }
 .review-items { list-style: none; margin: 0; padding: 6px; max-height: 62vh; overflow: auto; }
 .review-items li + li { margin-top: 4px; }
@@ -251,8 +254,8 @@ progress::-moz-progress-bar { background: var(--blue); border-radius: 9px; }
 .review-content { display: grid; gap: 11px; min-width: 0; }
 .review-content > .notice { margin: 0; }
 .comparison-modes { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 11px 3px; }
-.comparison-modes button { flex: 1 1 auto; min-height: 54px; padding: 9px 14px; gap: 9px; font-size: 14px; }
-.comparison-modes button > span { text-align: left; }
+.comparison-modes button { flex: 1 1 auto; min-width: 0; max-width: 100%; min-height: 54px; padding: 9px 14px; gap: 9px; font-size: 14px; }
+.comparison-modes button > span { text-align: left; overflow-wrap: anywhere; }
 .comparison-modes button > svg { flex: none; }
 .comparison-modes .comparison-mode-wipe { flex-grow: 2; color: var(--blue); border-color: color-mix(in srgb, var(--blue) 55%, var(--line)); background: color-mix(in srgb, var(--blue) 9%, var(--surface)); }
 .comparison-modes button[aria-pressed="true"] { color: var(--blue); border-color: var(--blue); background: color-mix(in srgb, var(--blue) 15%, var(--surface)); }
@@ -350,14 +353,16 @@ dialog::backdrop { background: #030813ad; }
   .shell { --sidebar-width: 0px; --top-height: 91px; }
   .sidebar { position: sticky; top: 0; width: auto; height: 43px; padding: 4px 5px; border: 0; border-bottom: 1px solid var(--line); }
   .brand, .sidebar-foot { display: none; }
-  .sidebar nav { grid-template-columns: repeat(4, 1fr); gap: 3px; }
-  .sidebar nav a { justify-content: center; font-size: 11px; gap: 3px; padding: 4px 1px; min-height: 32px; }
-  .sidebar nav a svg { width: 13px; }
-  .topbar { min-height: 48px; top: 43px; padding: 4px 8px; }
-  .top-actions { gap: 3px; }
+  .sidebar nav { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+  .sidebar nav a { justify-content: center; font-size: 11px; line-height: 1.2; gap: 3px; padding: 2px 1px; min-height: 32px; overflow-wrap: anywhere; }
+  .sidebar nav a svg { width: 13px; flex: none; }
+  .topbar { min-height: 48px; top: 43px; padding: 4px 8px; flex-wrap: wrap; }
+  .topbar .mock-badge { white-space: normal; }
+  .top-actions { gap: 3px; flex-wrap: wrap; }
   .active-job > span { display: none; }
   main { padding: 13px 8px 22px; }
   .page-heading { align-items: flex-start; margin-bottom: 12px; }
+  .page-heading > * { min-width: 0; overflow-wrap: anywhere; }
   .page-heading p { font-size: 11px; }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .overview-grid { grid-template-columns: 1fr; gap: 7px; margin-top: 7px; }

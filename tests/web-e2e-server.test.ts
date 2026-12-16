@@ -95,6 +95,22 @@ test('真实 Fastify、Chromium、巡检 SSE、卷帘对比与刷新后人工复
         await wipe.scrollIntoViewIfNeeded();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 
+        // 拉大历史批次选项的固有宽度，在 Windows 上也能覆盖字体回退造成的溢出。
+        const wideFont = await page.addStyleTag({
+          content: ':root { font-family: monospace } select { letter-spacing: 1px }',
+        });
+        const { scrollWidth, outsideViewport } = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          outsideViewport: [...document.querySelectorAll('body *')].flatMap((element) => {
+            const { left, right, width } = element.getBoundingClientRect();
+            if (width === 0 || (left >= 0 && right <= window.innerWidth)) return [];
+            return [{ tag: element.tagName, className: element.getAttribute('class'), left, right }];
+          }),
+        }));
+        await wideFont.evaluate((style) => { style.parentNode?.removeChild(style); });
+        assert.equal(scrollWidth, 390, JSON.stringify(outsideViewport));
+        assert.deepEqual(outsideViewport, []);
+
         const note = '确认杯柄变形，保留本条坏例。';
         await page.getByRole('button', { name: '确认坏例', exact: true }).click();
         await page.getByRole('textbox', { name: '复核备注' }).fill(note);
