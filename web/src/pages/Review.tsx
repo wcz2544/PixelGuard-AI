@@ -4,9 +4,11 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   BatchQuerySchema, type BatchDetail, type HumanReview, type WebRunDetail,
 } from '../../../src/shared/web-contracts.js';
-import { defectLabels, dimensionKeys, dimensions, isPending, reviewLabels } from '../../../src/shared/metrics.js';
+import { defectLabels, isPending, reviewLabels } from '../../../src/shared/metrics.js';
 import { jobIsActive } from '../../../src/shared/job-state.js';
 import { useData, useWorkspace } from '../api/workspace.js';
+import { Assessment } from '../components/Assessment.js';
+import { copyMarkdown } from '../components/clipboard.js';
 import { Comparison } from '../components/comparison/Comparison.js';
 import { dateTime, Empty, executionLabels, Modal, ModeBadge, Notice, Verdict } from '../components/ui.js';
 
@@ -50,27 +52,6 @@ function ReviewForm({ run, save, busy }: {
   </section>;
 }
 
-function Assessment({ run }: { run: WebRunDetail }) {
-  const { judge } = run.record;
-  return <section className="panel assessment-panel">
-    <header className="section-head"><h2>五维裁判与证据</h2><Verdict value={judge.verdict} /></header>
-    <div className="assessment-body">
-      <div className="score-list">{dimensionKeys.map((key) => {
-        const score = judge.scores?.[key];
-        return <div key={key}><span>{dimensions[key]}</span>
-          <span className="score-track"><span className={score && score <= 2 ? 'red' : score === 3 ? 'amber' : 'green'}
-            style={{ width: (score ?? 0) * 20 + '%' }} /></span><strong>{score ?? '—'}</strong></div>;
-      })}</div>
-      <p className="judge-summary">{judge.summary ?? '暂无有效裁判结果。'}</p>
-      {judge.defects.length > 0 && <ul className="evidence">{judge.defects.map(({ type, evidence }, index) =>
-        <li key={type + index}><b>{defectLabels[type]}</b><span>{evidence}</span></li>)}</ul>}
-      {run.marketing && <details className="marketing"><summary>营销表现辅助评估（不改变五维画质判定） · {run.marketing.score}/5</summary>
-        <p>{run.marketing.rationale}</p>{run.marketing.suggestion && <p>改进建议 · {run.marketing.suggestion}</p>}
-        <small className="muted">辅助评分，不影响五维客观判定 · {run.marketing.rubricVersion}</small>
-      </details>}
-    </div>
-  </section>;
-}
 
 export function Review() {
   const { batchId } = useParams();
@@ -156,24 +137,7 @@ export function Review() {
   }
 
   async function copyReport(markdown: string) {
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(markdown);
-      copied = true;
-    } catch {
-      const text = document.createElement('textarea');
-      text.value = markdown;
-      text.className = 'copy-temp';
-      document.body.append(text);
-      try {
-        text.select();
-        copied = document.execCommand('copy');
-      } catch {
-        copied = false;
-      } finally {
-        text.remove();
-      }
-    }
+    const copied = await copyMarkdown(markdown);
     setBug({ markdown, copied });
     return copied ? '已复制 ✓' : '可在预览中选中并复制 Markdown';
   }
@@ -214,9 +178,9 @@ export function Review() {
           {feedback && feedback.runId === activeRunId && <Notice error={feedback.error}>{feedback.message}</Notice>}
           {selected.reviewOutdated && (feedback?.runId !== selected.record.runId || feedback.message !== '裁判结果已更新，请重新确认') &&
             <Notice>裁判结果已更新，请重新确认</Notice>}
-          <Comparison key={activeRunId} run={selected} />
+          <Comparison key={activeRunId} assets={selected.assets} execution={selected.record.execution} />
           <div className="assessment-grid">
-            <Assessment run={selected} />
+            <Assessment judge={selected.record.judge} marketing={selected.marketing} />
             <ReviewForm run={selected} key={activeRunId + ':' + selected.record.judgeRevision + ':' + (selected.humanReview?.revision ?? 0)} busy={busy}
               save={(decision, note) => void perform(async (run) => {
                 await api.saveReview({ runId: run.record.runId, decision, note, judgeRevision: run.record.judgeRevision, expectedRevision: run.humanReview?.revision ?? 0 });
@@ -232,7 +196,7 @@ export function Review() {
               <button disabled={!selected.replaySteps?.length && !selected.replayUrl} onClick={() => setReplay(activeRunId)}>
                 <Film size={16} />查看 Midscene 视觉回放</button>}
             <button disabled={busy || !selected.assets.outputUrl}
-              title={api.resetDemoData || selected.record.mode === 'demo' ? '离线复评现有成图' : '实时复评现有成图，消耗模型额度'}
+              title={api.resetDemoData || selected.record.mode === 'demo' ? '复评现有成图' : '实时复评现有成图，消耗模型额度'}
               onClick={() => void perform(async (run) => {
               const updated = await api.rejudgeCase({
                 runId: run.record.runId, judgeRevision: run.record.judgeRevision,
@@ -256,7 +220,7 @@ export function Review() {
     </Modal>}
     {replay && replay === activeRunId && selected && <Modal title="Midscene 视觉回放" drawer close={() => setReplay(undefined)}>
       {selected.replaySteps?.length ? <>
-        <p className="muted">模拟定位轨迹 · {selected.record.caseId}</p>
+        <p className="muted">视觉定位轨迹 · {selected.record.caseId}</p>
         <ol className="replay-steps">{selected.replaySteps.map(({ elapsedMs, action, detail, state }) =>
           <li key={elapsedMs}><time className="mono">+{elapsedMs} ms</time><strong>{action}</strong>
             <span className={'badge replay-' + state}>{state === 'miss' ? '未命中' : state === 'recover' ? '视觉恢复' : '完成'}</span>

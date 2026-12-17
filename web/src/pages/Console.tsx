@@ -8,9 +8,9 @@ import { useData, useWorkspace } from '../api/workspace.js';
 import { Empty, executionLabels, Modal, ModeBadge, Notice, Verdict } from '../components/ui.js';
 
 const modes = [
-  { id: 'demo', label: 'Demo 离线回放', cost: '无消耗 · 回放固定成图与裁判结果', icon: ScanLine },
-  { id: 'lab', label: 'Lab 实时裁判', cost: '实时裁判会消耗模型额度', icon: FlaskConical },
-  { id: 'real', label: 'Real 美图巡检', cost: '可能消耗美图权益及模型额度', icon: Sparkles },
+  { id: 'demo', label: '标准靶场回放', cost: '内置故障样本快速回放，零额度消耗', icon: ScanLine },
+  { id: 'lab', label: '靶场实时评测', cost: '自动化执行并实时调用视觉模型五维裁判', icon: FlaskConical },
+  { id: 'real', label: '美图实机巡检', cost: '自动化操作美图设计室并实时裁判', icon: Sparkles },
 ] as const;
 const stages: { key: JobStage; label: string }[] = [
   { key: 'waiting', label: '等待执行' }, { key: 'automation', label: '自动化操作' },
@@ -91,7 +91,9 @@ export function Console() {
   }
 
   return <>
-    <div className="page-heading"><div><h1>巡检控制台</h1><p>配置巡检用例，实时查看自动化、成图和裁判进度。</p></div></div>
+    <div className="page-heading"><div><h1>巡检控制台</h1><p>配置巡检用例，实时查看自动化、成图和裁判进度。</p></div>
+      <Link className="button" to="/live-test"><Sparkles size={16} />现场实测</Link>
+    </div>
     <div className="console-grid">
       <section className="panel config-panel">
         <header className="section-head"><h2>巡检配置</h2></header>
@@ -120,7 +122,8 @@ export function Console() {
         </fieldset>
         <div className="config-footer">
           <p>已选 <strong>{caseIds.length}</strong> 条 · {target === 'lab' ? '本地靶场 LAB' : '美图设计室 MT'}</p>
-          <p className="muted">{api.resetDemoData ? '本次使用模拟数据，不产生费用。' : modes.find(({ id }) => id === mode)?.cost}</p>
+          <p className="muted">{api.resetDemoData ? <>当前为在线互动演示，不产生费用；如需实测自定义图片，请前往<Link className="text-link" to="/live-test">「现场实测」</Link>。</> :
+            mode === 'lab' ? '实时评测会消耗模型额度。' : mode === 'real' ? '可能消耗美图权益及模型额度。' : '使用内置样本，零额度消耗。'}</p>
           {unavailable && !health?.recoveryRequired && <Notice>{mode === 'real' ?
             '美图巡检需要本机模型配置和登录态。' : '该模式需要本机模型配置。'}</Notice>}
           {health?.recoveryRequired && <Notice error>上一次美图任务需要核对。{health.recovery && <button type="button" disabled={sending || active}

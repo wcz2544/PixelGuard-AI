@@ -13,7 +13,7 @@ import { MockApiClient } from '../web/src/api/mock-client.js';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const configFile = resolve(root, 'web/vite.config.ts');
 const host = '127.0.0.1';
-const mockBadge = '模拟数据 · MOCK';
+const mockBadge = '在线体验 · 互动工作台';
 const recovery = 'Playwright 常规定位未命中，已通过 Midscene 视觉定位恢复操作';
 
 async function assertImages(page: Page, selector: string, count: number) {
@@ -241,9 +241,9 @@ test('Chromium 验收静态构建、全站巡检与人工复核闭环', { timeou
   await page.getByRole('link', { name: newBatchPath.split('/').at(-1) }).waitFor();
   await page.getByRole('link', { name: /前往复核工作台查看结果/ }).click();
   assert.notEqual(new URL(page.url()).pathname, newBatchPath);
-  await page.getByRole('button', { name: '恢复演示数据' }).click();
-  await page.getByRole('button', { name: '确认恢复' }).click();
-  await page.getByText('已恢复初始演示数据').waitFor();
+  await page.getByRole('button', { name: '重置体验数据' }).click();
+  await page.getByRole('button', { name: '确认重置' }).click();
+  await page.getByText('已重置体验数据').waitFor();
   await page.getByRole('link', { name: '质量概览', exact: true }).click();
   await page.getByText('5 个批次 · 按执行次数计').waitFor();
   await page.setViewportSize({ width: 390, height: 844 });

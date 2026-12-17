@@ -8,8 +8,8 @@ const meituNames = ['纯色背景替换', '文字描述场景', '参考图场景
 const labFaults = {
   layout_shift: '移动主按钮并变更 DOM 标识，验证视觉定位回退。',
   bad_anatomy: '替换为含多余杯柄、轮廓异常和文字瑕疵的固定成图。',
-  timeout: '模拟等待生成超时，跳过成图和画质裁判。',
-  prompt_block: '模拟内容风控拦截，跳过成图和画质裁判。',
+  timeout: '触发生成等待超时，跳过成图和画质裁判。',
+  prompt_block: '触发内容风控拦截，跳过成图和画质裁判。',
   text_corruption: '注入品牌错字、笔画粘连和净含量篡改。',
   hand_deformation: '注入六指、手指扭曲和瓶缘粘连。',
 };

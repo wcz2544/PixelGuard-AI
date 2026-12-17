@@ -8,7 +8,7 @@ export const executionLabels: Record<PublicRunRecord['execution']['status'], str
   SUCCESS: '生成成功', FAILED: '执行失败', TIMEOUT: '生成超时', BLOCKED: '内容拦截', SKIPPED: '已跳过',
 };
 export const verdictLabels: Record<QualityVerdict, string> = {
-  PASS: '通过', BAD: '画质坏例', REVIEW: '待确认', UNJUDGED: '未评分',
+  PASS: '通过', BAD: '画质坏例', REVIEW: '待复核', UNJUDGED: '未评分',
 };
 export const percent = (rate: number | null) => rate === null ? '—' :
   new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 }).format(rate);

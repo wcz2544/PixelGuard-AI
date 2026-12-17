@@ -326,7 +326,7 @@ export async function createApp(options: {
     if (!labAssetFiles.some((file) => file === params.name)) return reply.callNotFound();
     return reply.type('image/png').send(await staticFile(join(demoAssets, params.name)));
   });
-  for (const route of ['/', '/console', '/cases', '/batches', '/batches/*']) {
+  for (const route of ['/', '/console', '/live-test', '/cases', '/batches', '/batches/*']) {
     app.get(route, async (_request, reply) => reply.type(html).send(await staticFile(join(webDir, 'index.html'))));
   }
 

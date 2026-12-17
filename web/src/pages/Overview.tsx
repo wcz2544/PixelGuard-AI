@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, ArrowRight, CircleAlert, ClipboardList, Plus, ScanLine } from 'lucide-react';
+import { Activity, ArrowRight, CircleAlert, ClipboardList, Plus, ScanLine, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { OverviewQuery } from '../../../src/shared/web-contracts.js';
 import { useData, useWorkspace } from '../api/workspace.js';
@@ -22,7 +22,10 @@ export function Overview() {
   return <>
     <div className="page-heading">
       <div><h1>质量概览</h1><p>查看商品图的生成表现、五维评分和待处理复核。</p></div>
-      <Link className="button primary" to="/console"><Plus size={17} />新建巡检</Link>
+      <div className="row">
+        <Link className="button" to="/console"><Plus size={17} />新建巡检</Link>
+        <Link className="button primary" to="/live-test"><Sparkles size={17} />现场实测</Link>
+      </div>
     </div>
     <div className="filter-bar">
       <label>时间范围 <select value={range} onChange={(event) => setRange(event.target.value as typeof range)}>
@@ -31,7 +34,7 @@ export function Overview() {
       <label>巡检模式 <select value={mode ?? ''} onChange={(event) => setMode((event.target.value || undefined) as typeof mode)}>
         <option value="">全部</option><option value="demo">Demo</option><option value="lab">Lab</option><option value="real">Real</option>
       </select></label>
-      <span className="muted">{api.resetDemoData ? 'Demo 离线回放 · Lab / Real 在线流程模拟' : 'Demo 离线回放 · Lab 实时裁判 · Real 美图巡检'}</span>
+      <span className="muted">{api.resetDemoData ? '内置样本回放 · 试用巡检与复核流程' : '标准靶场回放 · 靶场实时评测 · 美图实机巡检'}</span>
     </div>
     {error ? <Notice error>{error}</Notice> : !data ? <Empty>正在加载巡检指标</Empty> : <>
       <div className="kpi-grid">{stats.map(({ title, value, detail, icon: Icon, tone }) => {

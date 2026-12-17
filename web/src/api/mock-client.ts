@@ -46,6 +46,15 @@ export class MockApiClient implements ApiClient {
       try {
         const parsed = z.array(BatchDetailSchema).safeParse(JSON.parse(stored));
         if (parsed.success) {
+          // 兼容浏览器里已保存的体验批次，仅替换旧版展示文案。
+          for (const { records } of parsed.data) {
+            for (const { record: { judge, execution } } of records) {
+              if (judge.model === 'PixelGuard Mock') judge.model = 'PixelGuard 示例裁判';
+              if (judge.summary?.startsWith('模拟重新评估已完成')) judge.summary = judge.summary.slice(2);
+              if (execution.message === '等待成图超过模拟时限。') execution.message = '超时示例：未在限定时间内收到生成图。';
+              if (execution.message === '生成请求触发模拟内容风控。') execution.message = '内容风控示例：生成请求被拦截。';
+            }
+          }
           const savedIds = new Set(parsed.data.map(({ batchId }) => batchId));
           return [...this.baseline.filter(({ batchId }) => !savedIds.has(batchId)), ...parsed.data];
         }
@@ -136,7 +145,7 @@ export class MockApiClient implements ApiClient {
     this.jobs.set(jobId, job);
     this.activeId = jobId;
     void this.run(job, request, items as (typeof caseFixtures)[number][], source?.attempt).catch(() => {
-      this.finish(job, 'FAILED', 'job.failed', '任务失败，无法保存模拟结果。');
+      this.finish(job, 'FAILED', 'job.failed', '任务失败，无法保存体验记录。');
     });
     return structuredClone(job.snapshot);
   }
@@ -162,7 +171,7 @@ export class MockApiClient implements ApiClient {
   private async run(job: Job, request: StartJobRequest, items: (typeof caseFixtures)[number][], attempt?: number) {
     await delay(180);
     job.snapshot.status = 'RUNNING';
-    this.emit(job, 'job.started', '巡检已启动 · ' + request.mode.toUpperCase() + ' · 模拟数据');
+    this.emit(job, 'job.started', '巡检已启动 · ' + request.mode.toUpperCase() + ' · 演示模式');
     const batchId = 'PG-' + request.mode.toUpperCase() + '-' + job.snapshot.jobId.slice(0, 8).toUpperCase();
     const step = Math.max(120, Math.round(750 / Math.sqrt(items.length)));
     for (const [index, item] of items.entries()) {
@@ -172,7 +181,7 @@ export class MockApiClient implements ApiClient {
       this.emit(job, 'case.started', '排队就绪 · ' + item.name, 'waiting');
       const run = makeRun(batchId, item, request.mode, date(), { marketing: request.includeMarketing ?? request.marketing, attempt });
       await delay(step / 2);
-      this.emit(job, 'execution.started', '执行模拟页面操作，提交生成请求', 'automation');
+      this.emit(job, 'execution.started', '执行页面操作，提交生成请求', 'automation');
       if (run.replaySteps) {
         await delay(step / 2);
         this.emit(job, 'execution.fallback', fallbackMessage, 'automation');
@@ -277,7 +286,7 @@ export class MockApiClient implements ApiClient {
     run.record.judgeRevision++;
     run.record.judge = {
       ...run.record.judge, status: 'SUCCESS', scores, verdict,
-      summary: '模拟重新评估已完成，已复核成图清晰度及现有缺陷证据。',
+      summary: '重新评估已完成，已复核成图清晰度及现有缺陷证据。',
     };
     run.effectiveVerdict = verdict;
     run.reviewOutdated = !!run.humanReview;
@@ -291,7 +300,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async resetDemoData() {
-    if (this.activeId) throw new MockError(409, 'JOB_BUSY', '巡检结束后可恢复演示数据');
+    if (this.activeId) throw new MockError(409, 'JOB_BUSY', '巡检结束后可重置体验数据');
     const baseline = makeHistory();
     this.write(baseline);
     this.baseline = baseline;

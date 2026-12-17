@@ -13,10 +13,11 @@ const modes = [
   { id: 'zoom', label: '放大查细节', icon: ZoomIn },
 ] as const;
 
-export function Comparison({ run }: { run: WebRunDetail }) {
-  const { inputUrl, referenceUrl, outputUrl } = run.assets;
-  const { execution } = run.record;
-  const [mode, setMode] = useState<Mode>('side');
+export function Comparison({ assets, execution, initialMode = 'side' }: {
+  assets: WebRunDetail['assets']; execution?: WebRunDetail['record']['execution']; initialMode?: Mode;
+}) {
+  const { inputUrl, referenceUrl, outputUrl } = assets;
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [wipe, setWipe] = useState(50);
   const [zoom, setZoom] = useState(100);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -99,8 +100,8 @@ export function Comparison({ run }: { run: WebRunDetail }) {
     </div>}
     <div className="comparison-content">
       {!outputUrl && <>
-        <Empty><strong>{executionLabels[execution.status]} · 无生成图</strong>
-          <span>{execution.errorCode ?? '暂无成图'}{execution.message && ' · ' + execution.message}</span></Empty>
+        <Empty><strong>{execution ? executionLabels[execution.status] + ' · ' : ''}无生成图</strong>
+          <span>{execution?.errorCode ?? '暂无成图'}{execution?.message && ' · ' + execution.message}</span></Empty>
         {figures.length > 0 && renderFigures()}
       </>}
       {outputUrl && mode === 'side' && renderFigures()}

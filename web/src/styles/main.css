@@ -307,6 +307,30 @@ progress::-moz-progress-bar { background: var(--blue); border-radius: 9px; }
 .copy-temp { position: fixed; left: -10000px; top: 0; }
 .bug-preview { font: 12px/1.6 var(--mono); margin-top: 8px; }
 
+.live-test-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.live-test-panel { padding: 0; margin: 0; }
+.live-test-panel > .section-head { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.live-test-panel h2 { display: flex; align-items: center; gap: 7px; }
+.live-test-panel h2 svg { color: var(--link); }
+.live-test-body { display: grid; gap: 12px; padding: 13px 14px; min-width: 0; }
+.live-test-body > .muted, .live-model .muted { font-size: 12px; }
+.live-upload-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.live-upload { min-width: 0; padding: 8px; display: grid; gap: 6px; align-content: start; border: 1px solid var(--line); border-radius: 7px; }
+.live-upload label { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; font-size: 12px; font-weight: 650; }
+.live-upload small { color: var(--muted); font-weight: 400; }
+.live-upload input { width: 100%; min-width: 0; font-size: 11px; }
+.live-upload input::file-selector-button { cursor: pointer; color: var(--link); }
+.live-thumbnail { display: grid; place-items: center; text-align: center; height: 104px; background: var(--canvas); border-radius: 4px; font-size: 11px; }
+.live-thumbnail img { display: block; width: 100%; height: 104px; object-fit: contain; }
+.live-model { padding: 10px; display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 7px; }
+.live-field { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+.live-model input { min-width: 0; width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); }
+.live-key-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: end; }
+.live-submit { justify-self: start; }
+.live-test-results { margin-top: 14px; }
+.live-result-detail { min-width: 0; display: grid; gap: 10px; overflow-wrap: anywhere; }
+.live-result-detail .score-list { gap: 8px; }
+
 .search-field { background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; }
 .search-field input { width: clamp(130px, 22vw, 240px); min-height: 34px; background: transparent; border: none; outline-offset: -1px; }
 .case-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
@@ -344,7 +368,7 @@ dialog::backdrop { background: #030813ad; }
   .shell { --sidebar-width: 148px; }
   .sidebar { padding-inline: 8px; }
   .brand { gap: 5px; padding-inline: 0; font-size: 14px; }
-  .console-grid, .bottom-grid { grid-template-columns: 1fr; }
+  .console-grid, .bottom-grid, .live-test-grid { grid-template-columns: minmax(0, 1fr); }
   .case-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .review-grid { grid-template-columns: minmax(165px, 184px) minmax(0, 1fr); }
   .assessment-grid { grid-template-columns: 1fr; }
@@ -353,9 +377,10 @@ dialog::backdrop { background: #030813ad; }
   .shell { --sidebar-width: 0px; --top-height: 91px; }
   .sidebar { position: sticky; top: 0; width: auto; height: 43px; padding: 4px 5px; border: 0; border-bottom: 1px solid var(--line); }
   .brand, .sidebar-foot { display: none; }
-  .sidebar nav { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
-  .sidebar nav a { justify-content: center; font-size: 11px; line-height: 1.2; gap: 3px; padding: 2px 1px; min-height: 32px; overflow-wrap: anywhere; }
-  .sidebar nav a svg { width: 13px; flex: none; }
+  .sidebar nav { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+  .sidebar nav a { flex-direction: column; justify-content: center; font-size: 11px; line-height: 1.2; gap: 2px; padding: 2px 1px; min-height: 32px; overflow-wrap: anywhere; }
+  .sidebar nav a svg { width: 13px; height: 13px; flex: none; }
+  .sidebar nav a span { min-width: 0; }
   .topbar { min-height: 48px; top: 43px; padding: 4px 8px; flex-wrap: wrap; }
   .topbar .mock-badge { white-space: normal; }
   .top-actions { gap: 3px; flex-wrap: wrap; }

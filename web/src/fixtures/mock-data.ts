@@ -51,11 +51,11 @@ export function makeRun(
         status, generationMs: successful ? Math.max(0, durationMs - 320) : undefined,
         locator: fallback ? 'midscene' : 'playwright', fallbackUsed: fallback,
         errorCode: status === 'TIMEOUT' ? 'GENERATION_TIMEOUT' : status === 'BLOCKED' ? 'CONTENT_BLOCKED' : undefined,
-        message: status === 'TIMEOUT' ? '等待成图超过模拟时限。' : status === 'BLOCKED' ? '生成请求触发模拟内容风控。' : undefined,
+        message: status === 'TIMEOUT' ? '超时示例：未在限定时间内收到生成图。' : status === 'BLOCKED' ? '内容风控示例：生成请求被拦截。' : undefined,
       },
       output: { image: successful ? { captureMethod: mode === 'real' ? 'element_screenshot' : 'lab_asset' } : null },
       judge: {
-        source: 'replay', model: 'PixelGuard Mock', rubricVersion: '1.0.0',
+        source: 'replay', model: 'PixelGuard 示例裁判', rubricVersion: '1.0.0',
         status: successful ? 'SUCCESS' : 'SKIPPED', scores, verdict, defects,
         summary: bad ? (sample?.summary ?? '主要问题集中在商品结构与标贴保真，建议进入人工复核。') :
           successful ? (verdict === 'REVIEW' ? '边缘清晰度存在疑点，建议核对原图。' : '主体细节、结构和场景符合当前样例要求。') : undefined,

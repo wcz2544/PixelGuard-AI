@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Activity, Boxes, ClipboardCheck, LayoutDashboard, Moon, Play, RefreshCw, RotateCcw, ShieldCheck, Sun } from 'lucide-react';
+import { Activity, Boxes, ClipboardCheck, LayoutDashboard, Moon, Play, RefreshCw, RotateCcw, ShieldCheck, Sparkles, Sun } from 'lucide-react';
 import { BrowserRouter, HashRouter, Link, NavLink, Route, Routes } from 'react-router-dom';
 import { useWorkspace } from './api/workspace.js';
 import { jobIsActive } from '../../src/shared/job-state.js';
@@ -9,10 +9,12 @@ import { Overview } from './pages/Overview.js';
 import { Console } from './pages/Console.js';
 import { Review } from './pages/Review.js';
 import { Cases } from './pages/Cases.js';
+import { LiveTest } from './pages/LiveTest.js';
 
 const navigation = [
   { path: '/', label: '质量概览', icon: LayoutDashboard },
   { path: '/console', label: '巡检控制台', icon: Play },
+  { path: '/live-test', label: '现场实测', icon: Sparkles },
   { path: '/batches', label: '批次与复核', icon: ClipboardCheck },
   { path: '/cases', label: '用例与素材', icon: Boxes },
 ];
@@ -41,7 +43,7 @@ export function App() {
     try {
       await reset();
       setError(false);
-      setFeedback('已恢复初始演示数据');
+      setFeedback('已重置体验数据');
     } catch (failure) {
       setError(true);
       setFeedback((failure as Error).message);
@@ -76,10 +78,10 @@ export function App() {
     </aside>
     <div className="workspace">
       <header className="topbar">
-        <span className="mock-badge"><span />{api.resetDemoData ? '模拟数据 · MOCK' : '本机实盘 · LOCAL SERVER'}</span>
+        <span className="mock-badge"><span />{api.resetDemoData ? '在线体验 · 互动工作台' : '本地服务 · 完整模式'}</span>
         <div className="top-actions">
           {active && job && <Link to="/console" className="active-job"><Activity size={15} /> 巡检中 <b>{job.completed}/{job.cases.length}</b>{job.currentCaseId && <span>· {job.currentCaseId}</span>}</Link>}
-          {api.resetDemoData && <button type="button" className="subtle" disabled={active} onClick={() => { setConfirm(true); setFeedback(''); }}><RotateCcw size={14} />恢复演示数据</button>}
+          {api.resetDemoData && <button type="button" className="subtle" disabled={active} onClick={() => { setConfirm(true); setFeedback(''); }}><RotateCcw size={14} />重置体验数据</button>}
           {api.refreshHistory && <button type="button" className="subtle" disabled={refreshing} onClick={() => void refreshHistory()}><RefreshCw size={14} />刷新历史</button>}
           <button type="button" className="icon-button" aria-label={theme === 'dark' ? '切换浅色主题' : '切换深色主题'}
             onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
@@ -90,15 +92,16 @@ export function App() {
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/console" element={<Console />} />
+          <Route path="/live-test" element={<LiveTest />} />
           <Route path="/batches/:batchId?" element={<Review />} />
           <Route path="/cases" element={<Cases />} />
           <Route path="*" element={<Notice>页面不存在。<Link to="/">返回质量概览</Link></Notice>} />
         </Routes>
       </main>
     </div>
-    {confirm && <Modal title="恢复演示数据" close={() => setConfirm(false)}>
-      <p>恢复初始演示批次，并清除本浏览器中的模拟巡检记录和人工复核。</p>
-      <div className="row end"><button onClick={() => setConfirm(false)}>取消</button><button className="primary" onClick={() => void resetDemo()}>确认恢复</button></div>
+    {confirm && <Modal title="重置体验数据" close={() => setConfirm(false)}>
+      <p>重置初始示例批次，并清除当前浏览器中的体验记录和人工复核。</p>
+      <div className="row end"><button onClick={() => setConfirm(false)}>取消</button><button className="primary" onClick={() => void resetDemo()}>确认重置</button></div>
     </Modal>}
   </div>;
 }

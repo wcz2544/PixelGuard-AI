@@ -37,10 +37,13 @@ test('真实 Fastify、Chromium、巡检 SSE、卷帘对比与刷新后人工复
           if (response.headers()['content-type']?.startsWith('text/event-stream')) sse.push(response.url());
         });
 
-        await page.goto(origin);
-        await page.getByText('本机实盘 · LOCAL SERVER', { exact: true }).waitFor();
+        assert.equal((await page.goto(origin + '/live-test'))?.status(), 200);
+        await page.getByRole('button', { name: '红杯双柄变形' }).click();
+        await page.getByRole('img', { name: '商品原图预览' }).waitFor();
+        await page.getByRole('navigation', { name: '一级导航' }).getByRole('link', { name: '质量概览' }).click();
+        await page.getByText('本地服务 · 完整模式', { exact: true }).waitFor();
         await page.getByRole('row').filter({ hasText: 'PixelGuard-V1-Offline' }).getByRole('link', { name: '进入复核' }).waitFor();
-        assert.equal(await page.getByRole('button', { name: '恢复演示数据' }).count(), 0);
+        assert.equal(await page.getByRole('button', { name: '重置体验数据' }).count(), 0);
         await page.getByRole('button', { name: '刷新历史' }).click();
         await page.getByText('历史批次已刷新').waitFor();
 
