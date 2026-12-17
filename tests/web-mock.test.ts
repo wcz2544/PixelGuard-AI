@@ -7,8 +7,10 @@ import { test } from 'node:test';
 import { chromium } from 'playwright';
 import type { BrowserContext, Page } from 'playwright';
 import { build, createServer, preview } from 'vite';
+import { labAssetFiles } from '../cases/lab-cases.js';
 import { BatchDetailSchema, JobEventSchema, OverviewSchema } from '../src/shared/web-contracts.js';
 import { MockApiClient } from '../web/src/api/mock-client.js';
+import { makeHistory, makeRun, caseFixtures } from '../web/src/fixtures/mock-data.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const configFile = resolve(root, 'web/vite.config.ts');
@@ -43,10 +45,10 @@ test('Web 契约、分母、任务互斥、停止归档和并发复核版本', {
   const api = new MockApiClient(local);
   const initial = OverviewSchema.parse(await api.getOverview());
   assert.equal(initial.recentBatches.length, 5);
-  assert.equal(initial.metrics.totalCases, 18);
-  assert.equal(initial.metrics.executionSuccessRate, 14 / 18);
-  assert.equal(initial.metrics.badRate, 5 / 14);
-  assert.equal(initial.metrics.pendingCount, 6);
+  assert.equal(initial.metrics.totalCases, 26);
+  assert.equal(initial.metrics.executionSuccessRate, 22 / 26);
+  assert.equal(initial.metrics.badRate, 10 / 22);
+  assert.equal(initial.metrics.pendingCount, 12);
   assert.equal((await api.getOverview({ range: '7d' })).trend.length, 4);
 
   const historical = BatchDetailSchema.parse(await api.getBatch('PG-LAB-126'));
@@ -60,7 +62,7 @@ test('Web 契约、分母、任务互斥、停止归档和并发复核版本', {
   const saved = await api.saveReview(payload);
   assert.equal(saved.effectiveVerdict, 'PASS');
   assert.equal(saved.record.judge.verdict, 'BAD');
-  assert.equal((await api.getOverview()).metrics.pendingCount, 5);
+  assert.equal((await api.getOverview()).metrics.pendingCount, 11);
   assert.equal((await api.getOverview()).metrics.badRate, initial.metrics.badRate);
   await assert.rejects(api.saveReview(payload), /409 STALE_REVIEW/);
   const updated = await api.rejudgeCase({ runId: bad.record.runId, judgeRevision: 1 });
@@ -96,6 +98,50 @@ test('Web 契约、分母、任务互斥、停止归档和并发复核版本', {
   assert.deepEqual((await api.getOverview()).metrics, initial.metrics);
 });
 
+test('旧版体验批次按 runId 补全，保留已复核、已重评记录和自建批次', async () => {
+  const [showcase, ...history] = makeHistory();
+  assert.ok(showcase);
+  const [redCup, skincare, hand] = ['LAB-03', 'LAB-06', 'LAB-07'].map((id) =>
+    showcase.records.find(({ record }) => record.caseId === id));
+  assert.ok(redCup && skincare && hand);
+  skincare.record.judgeRevision = 3;
+  skincare.humanReview = {
+    runId: skincare.record.runId, decision: 'CONFIRMED_BAD', note: '已核对净含量与品牌',
+    reviewedAt: showcase.createdAt, revision: 2, judgeRevision: 2,
+  };
+  skincare.reviewOutdated = true;
+  const custom = {
+    ...showcase, batchId: 'PG-DEMO-CUSTOM',
+    records: [makeRun('PG-DEMO-CUSTOM', caseFixtures[0]!, 'demo', showcase.createdAt)],
+  };
+  let stored = JSON.stringify([{ ...showcase, records: [redCup, skincare, hand] }, custom, ...history]);
+  let writes = 0;
+  const local = { getItem: () => stored, setItem: (_key: string, value: string) => { stored = value; writes++; } };
+  const api = new MockApiClient(local);
+  const upgraded = BatchDetailSchema.parse(await api.getBatch(showcase.batchId));
+  assert.deepEqual(upgraded.records.map(({ record }) => record.caseId),
+    ['LAB-10', 'LAB-08', 'LAB-12', 'LAB-13', 'LAB-09', 'LAB-14', 'LAB-15', 'LAB-11', 'LAB-06', 'LAB-07', 'LAB-03']);
+  assert.deepEqual(upgraded.records[8], JSON.parse(JSON.stringify(skincare)));
+  assert.equal(upgraded.metrics.totalCases, 11);
+  assert.equal(writes, 1);
+  const reloaded = new MockApiClient(local);
+  assert.deepEqual(await reloaded.getBatch(showcase.batchId), JSON.parse(JSON.stringify(upgraded)));
+  assert.deepEqual((await reloaded.getBatch(custom.batchId)).records, JSON.parse(JSON.stringify(custom.records)));
+  assert.equal(writes, 1);
+
+  const watch = upgraded.records[6]!;
+  await reloaded.saveReview({
+    runId: watch.record.runId, decision: 'PENDING', note: '核对表镜反光', judgeRevision: 1, expectedRevision: 0,
+  });
+  const revised = await reloaded.rejudgeCase({ runId: watch.record.runId, judgeRevision: 1 });
+  assert.equal(revised.record.judge.verdict, 'REVIEW');
+  assert.deepEqual(revised.record.judge.scores, watch.record.judge.scores);
+  assert.deepEqual(revised.record.judge.defects, watch.record.judge.defects);
+  assert.equal(revised.record.judgeRevision, 2);
+  assert.equal(revised.reviewOutdated, true);
+  assert.equal(revised.humanReview?.note, '核对表镜反光');
+});
+
 test('Chromium 验收静态构建、全站巡检与人工复核闭环', { timeout: 90_000 }, async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -120,7 +166,8 @@ test('Chromium 验收静态构建、全站巡检与人工复核闭环', { timeou
   const outDir = await mkdtemp(resolve(tmpdir(), 'pixelguard-web-mock-'));
   t.after(() => rm(outDir, { recursive: true, force: true }));
   await build({ configFile, mode: 'mock', build: { outDir }, logLevel: 'error' });
-  for (const image of ['input.png', 'good.png', 'bad-anatomy.png', 'ref-scene.png']) {
+  assert.equal(new Set(labAssetFiles).size, 24);
+  for (const image of labAssetFiles) {
     assert.deepEqual(await readFile(resolve(outDir, 'demo-assets', image)), await readFile(resolve(root, 'lab/assets', image)));
   }
   const served = await preview({ configFile, mode: 'mock', build: { outDir }, preview: { host, port: 0, strictPort: false }, logLevel: 'error' });

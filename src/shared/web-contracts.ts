@@ -58,7 +58,7 @@ export const OverviewSchema = z.strictObject({
 export const CaseSummarySchema = z.strictObject({
   caseId: id, target: TargetSchema, name: z.string(), tags: z.array(z.string()), checkpoints: z.array(z.string()),
   prompt: z.string(), fault: z.string().optional(), reserved: z.boolean(),
-  inputUrl: url, referenceUrl: url.optional(), metrics: MetricTotalsSchema,
+  inputUrl: url, referenceUrl: url.optional(), outputUrl: url.optional(), metrics: MetricTotalsSchema,
   recentRuns: z.array(z.strictObject({
     batchId: id, runId: id, startedAt: timestamp, execution: ExecutionStatusSchema, verdict: QualityVerdictSchema,
   })),

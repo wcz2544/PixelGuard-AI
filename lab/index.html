@@ -35,7 +35,7 @@
     #status-banner, #block-banner { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; font-size: 14px; }
     #status-banner { background: #e7f1f7; color: #234a66; }
     #status-banner[data-status="success"] { color: #12533f; background: #daf2e8; }
-    #block-banner { color: #821c38; background: #fce6ec; }
+    #block-banner, #status-banner[data-status="error"] { color: #821c38; background: #fce6ec; }
     [hidden] { display: none !important; }
     @media (max-width: 740px) { .workspace { grid-template-columns: 1fr; } #result-area { min-height: 240px; } }
   </style>
@@ -72,7 +72,10 @@
     </section>
   </main>
   <script>
-    const fault = new URLSearchParams(location.search).get('fault');
+    const params = new URLSearchParams(location.search);
+    const fault = params.get('fault');
+    const scenario = params.get('scenario');
+    const scenarioAssets = /* SCENARIO_ASSETS */ {};
     const form = document.getElementById('generation-form');
     const upload = document.getElementById('product-upload');
     const preview = document.getElementById('product-preview');
@@ -83,7 +86,10 @@
     const result = document.getElementById('result-image');
     const resultEmpty = document.getElementById('result-empty');
 
-    if (fault === 'layout_shift') {
+    if (scenario !== null && !Object.hasOwn(scenarioAssets, scenario)) {
+      setStatus('error', '未知靶场场景，请核对 scenario 参数。');
+      mainButton.disabled = altButton.disabled = true;
+    } else if (scenario === null && fault === 'layout_shift') {
       mainButton.hidden = true;
       altButton.hidden = false;
     }
@@ -106,11 +112,11 @@
 
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      if (status.dataset.status === 'generating') return;
+      if (status.dataset.status === 'generating' || status.dataset.status === 'error') return;
       result.hidden = true;
       result.removeAttribute('src');
       resultEmpty.hidden = false;
-      blocker.hidden = fault !== 'prompt_block';
+      blocker.hidden = scenario !== null || fault !== 'prompt_block';
 
       if (!blocker.hidden) {
         setStatus('blocked', '内容已拦截');
@@ -119,15 +125,12 @@
 
       setStatus('generating', '正在生成商品图…');
       mainButton.disabled = altButton.disabled = true;
-      if (fault === 'timeout') return;
+      if (scenario === null && fault === 'timeout') return;
 
       setTimeout(() => {
-        const badImages = new Map([
-          ['bad_anatomy', '/assets/bad-anatomy.png'],
-          ['text_corruption', '/assets/skincare-bad-text.png'],
-          ['hand_deformation', '/assets/hand-bad-fingers.png'],
-        ]);
-        result.src = badImages.get(fault) ?? '/assets/good.png';
+        result.src = scenario !== null ? scenarioAssets[scenario] :
+          Object.hasOwn(scenarioAssets, fault) ? scenarioAssets[fault] :
+          fault === 'bad_anatomy' ? '/assets/bad-anatomy.png' : '/assets/good.png';
         result.hidden = false;
         resultEmpty.hidden = true;
         setStatus('success', '商品图已生成');

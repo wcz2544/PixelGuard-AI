@@ -72,7 +72,9 @@ V1 面向单目标巡检、可复现样例、逐次图像质量判定以及静�
 ## V2 工作台与发布契约
 
 - V2-M1 提供样本互动工作台和共享 Web DTO。V2-M2 接入本机 Fastify、SSE 巡检事件、历史索引和人工复核。V2-M3 补齐扩展靶场、可选营销评估和双平台发布验证。
-- `demo` 和 `lab` 默认执行 `LAB-01` 至 `LAB-05`。显式 `--case` 或 Web 选择可执行 `LAB-06`（`text_corruption`）与 `LAB-07`（`hand_deformation`）。每次执行复制对应商品原图，ReplayJudge 以捕获 PNG 的内容匹配固定样本。
+- `demo` 和 `lab` 默认执行 `LAB-01` 至 `LAB-05`。显式 `--case` 或 Web 选择可执行 `LAB-06` 至 `LAB-15`。适配器携带 `scenario`，靶场使用 `extendedReplay` 生成的固定路由白名单并显式拒绝未知场景。前两条扩展用例继续支持旧 `fault` 入口。每次执行复制对应商品原图，ReplayJudge 按捕获 PNG 字节匹配固定样本，支持 `PASS`、`REVIEW` 和 `BAD`。
+- 靶场共提供 24 张 PNG。新增商品图对共享 512×512 画布和商品锚点，适合卷帘对比。工作台的 `PG-DEMO-142` 演示批次包含 11 条，默认选中 `LAB-10`。有原图和成图的双图复核默认开启卷帘，带参考场景图的复核默认并排。用例详情通过可选 `CaseSummary.outputUrl` 直接展示固定成图。
+- 体验批次升级按 `runId` 填补缺失样本并按展示顺序排列，保留已有结果、自建批次、人工复核和重评版本。扩展样本重评复用固定五维评分。
 - `StartJobRequest.includeMarketing` 默认为关闭。开启时实时裁判在同一请求追加营销评分要求。合法结果带 1–5 的整数分、理由、可选建议和营销 Rubric 版本。营销字段缺失或校验失败时仍保留有效五维结论。
 - `runs.json` 和其 JSON Schema 保留 `1.0.0`。营销评估随裁判版本写入 `assessments.json`，通过 `WebRunDetail.marketing` 提供给折叠卡片。复核留在 `reviews.json`，任务元数据留在 `job.json`。
 - Fastify 默认使用项目 `.env` 的非空值覆盖进程环境，健康接口只提供脱敏模型名。显式注入环境的调用完全按注入值解析。

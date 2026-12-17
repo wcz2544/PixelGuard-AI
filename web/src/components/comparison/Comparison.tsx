@@ -17,7 +17,7 @@ export function Comparison({ assets, execution, initialMode = 'side' }: {
   assets: WebRunDetail['assets']; execution?: WebRunDetail['record']['execution']; initialMode?: Mode;
 }) {
   const { inputUrl, referenceUrl, outputUrl } = assets;
-  const [mode, setMode] = useState<Mode>(initialMode);
+  const [mode, setMode] = useState<Mode>(initialMode === 'wipe' && (!inputUrl || !outputUrl) ? 'side' : initialMode);
   const [wipe, setWipe] = useState(50);
   const [zoom, setZoom] = useState(100);
   const [pan, setPan] = useState({ x: 0, y: 0 });

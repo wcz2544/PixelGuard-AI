@@ -178,7 +178,8 @@ export function Review() {
           {feedback && feedback.runId === activeRunId && <Notice error={feedback.error}>{feedback.message}</Notice>}
           {selected.reviewOutdated && (feedback?.runId !== selected.record.runId || feedback.message !== '裁判结果已更新，请重新确认') &&
             <Notice>裁判结果已更新，请重新确认</Notice>}
-          <Comparison key={activeRunId} assets={selected.assets} execution={selected.record.execution} />
+          <Comparison key={activeRunId} assets={selected.assets} execution={selected.record.execution}
+            initialMode={selected.assets.inputUrl && selected.assets.outputUrl && !selected.assets.referenceUrl ? 'wipe' : 'side'} />
           <div className="assessment-grid">
             <Assessment judge={selected.record.judge} marketing={selected.marketing} />
             <ReviewForm run={selected} key={activeRunId + ':' + selected.record.judgeRevision + ':' + (selected.humanReview?.revision ?? 0)} busy={busy}

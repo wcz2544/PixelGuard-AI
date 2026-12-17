@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { RunBatchSchema, SCHEMA_VERSION } from '../src/contracts.js';
 import type { RunBatch, RunRecord } from '../src/contracts.js';
 import { formatBugReportMarkdown, HtmlReporter, summarizeBatch, summarizeQuality } from '../src/report/html-reporter.js';
+import { formatBugReport } from '../src/shared/bug-report.js';
 
 const timestamp = '2026-12-14T00:00:00.000Z';
 const empty: RunBatch = {
@@ -167,4 +168,18 @@ test('报告转义 HTML 与内嵌 JSON，并隐藏敏感文本及批次外文件
   assert.ok(!html.includes('private'));
   assert.ok(!html.includes('FixturePerson'));
   assert.match(html, /&lt;\/script&gt;&lt;img/);
+});
+
+test('静态报告和 Web Bug 单按注册表生成扩展用例复现命令', () => {
+  const verdict = record('SUCCESS', 3);
+  for (const [caseId, command] of [
+    ['LAB-01', /npm\.cmd run demo\n/],
+    ['LAB-08', /npm\.cmd run demo -- --case LAB-08/],
+    ['LAB-15', /npm\.cmd run demo -- --case LAB-15/],
+    ['LAB-99', /npm\.cmd run demo -- --case <用例编号>/],
+  ] as const) {
+    verdict.caseId = caseId;
+    assert.match(formatBugReportMarkdown(empty, verdict), command);
+    assert.match(formatBugReport(empty.batchId, { record: verdict }), command);
+  }
 });

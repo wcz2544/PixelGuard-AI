@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, errors } from 'playwright';
 import type { Page } from 'playwright';
 import { labInputFiles, labOutputFiles } from '../../cases/lab-cases.js';
-import type { LabFault } from '../../cases/lab-cases.js';
+import type { LabFault, LabScenario } from '../../cases/lab-cases.js';
 import type { Config } from '../config.js';
 import type { ExecutionResult, TargetAdapter, TestCase } from '../contracts.js';
 import { locateWithMidscene } from './midscene-locator.js';
@@ -31,9 +31,9 @@ export class LabAdapter implements TargetAdapter {
     private readonly options: LabAdapterOptions = { useMidscene: false },
   ) {}
 
-  async execute(testCase: TestCase & { fault?: LabFault; inputAssetFile?: typeof labInputFiles[number]; visualGenerate?: boolean }): Promise<ExecutionResult> {
+  async execute(testCase: TestCase & { fault?: LabFault; scenario?: LabScenario; inputAssetFile?: string; visualGenerate?: boolean }): Promise<ExecutionResult> {
     const started = performance.now();
-    const { caseId, input, fault, inputAssetFile = 'input.png' } = testCase;
+    const { caseId, input, fault, scenario, inputAssetFile = 'input.png' } = testCase;
     if (testCase.target !== this.target || !/^[A-Za-z0-9_-]+$/.test(caseId)) {
       throw new Error('靶场用例的目标或用例编号无效。');
     }
@@ -48,6 +48,7 @@ export class LabAdapter implements TargetAdapter {
     await copyFile(inputAsset, join(imagesDir, inputName));
 
     const labUrl = new URL(this.url);
+    if (scenario !== undefined) labUrl.searchParams.set('scenario', scenario);
     if (fault) labUrl.searchParams.set('fault', fault);
     const browser = await chromium.launch({ headless: !this.headed });
     let result: Omit<ExecutionResult, 'durationMs'>;
@@ -60,6 +61,13 @@ export class LabAdapter implements TargetAdapter {
         const page = await context.newPage();
         try {
           await page.goto(labUrl.href);
+          if (await page.locator('#status-banner[data-status="error"]').isVisible()) {
+            return {
+              execution: { status: 'FAILED', locator: 'playwright', fallbackUsed: false, errorCode: 'UNKNOWN_LAB_SCENARIO' },
+              output: { image: null },
+              durationMs: Math.round(performance.now() - started),
+            };
+          }
           await page.locator('#product-upload').setInputFiles(inputAsset);
           await page.locator('#prompt-input').fill(input.prompt);
           result = await this.generate(page, labUrl, caseId, imagesDir, testCase.visualGenerate);

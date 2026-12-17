@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { ClipboardCopy, FlaskConical, Images, Sparkles } from 'lucide-react';
-import { allLabCases } from '../../../cases/lab-cases.js';
 import { formatBugReport } from '../../../src/shared/bug-report.js';
 import { defaultBaseUrl, defaultModel, evaluateImages, toImageDataUrl } from '../api/live-judge.js';
 import type { LiveImages } from '../api/live-judge.js';
@@ -8,12 +7,13 @@ import { Assessment } from '../components/Assessment.js';
 import { copyMarkdown } from '../components/clipboard.js';
 import { Comparison } from '../components/comparison/Comparison.js';
 import { Modal, Notice } from '../components/ui.js';
+import { caseFixtures } from '../fixtures/mock-data.js';
 
+const redCup = caseFixtures.find(({ caseId }) => caseId === 'LAB-03')!;
 const samples = [
-  { id: 'LAB-03', name: '红杯双柄变形', output: 'bad-anatomy.png' },
-  { id: 'LAB-06', name: '护肤品中文乱码', output: 'skincare-bad-text.png' },
-  { id: 'LAB-07', name: '手持六指畸形', output: 'hand-bad-fingers.png' },
-] as const;
+  { ...redCup, name: '红杯双柄变形', outputUrl: redCup.inputUrl.replace(/input\.png$/, 'bad-anatomy.png') },
+  ...caseFixtures.flatMap((item) => item.outputUrl ? [{ ...item, outputUrl: item.outputUrl }] : []),
+];
 
 const imageFields = [
   { key: 'inputUrl', label: '商品原图', requirement: '必填' },
@@ -25,9 +25,8 @@ type Result = Awaited<ReturnType<typeof evaluateImages>> & {
   images: LiveImages; includeMarketing: boolean; durationMs: number; caseId: string;
 };
 
-async function loadSampleImage(file: string) {
-  const folder = import.meta.env.VITE_ROUTER_MODE === 'hash' ? 'lab-assets/' : 'demo-assets/';
-  const response = await fetch(import.meta.env.BASE_URL + folder + file, { signal: AbortSignal.timeout(15_000) });
+async function loadSampleImage(url: string) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
   if (!response.ok) throw new Error();
   return toImageDataUrl(await response.blob());
 }
@@ -55,13 +54,12 @@ export function LiveTest() {
     setPreparing(true);
     setError('');
     try {
-      const labCase = allLabCases.find(({ caseId }) => caseId === sample.id)!;
       const [inputUrl, outputUrl] = await Promise.all([
-        loadSampleImage(labCase.inputAssetFile), loadSampleImage(sample.output),
+        loadSampleImage(sample.inputUrl), loadSampleImage(sample.outputUrl),
       ]);
       setImages({ inputUrl, outputUrl });
-      setPrompt(labCase.input.prompt);
-      setSampleId(sample.id);
+      setPrompt(sample.prompt);
+      setSampleId(sample.caseId);
       setResult(undefined);
     } catch {
       setError('示例图片加载失败，请重试或选择本地图片。');
@@ -136,7 +134,7 @@ export function LiveTest() {
           <header className="section-head"><h2 id="live-images-heading"><Images size={17} />图片输入</h2></header>
           <div className="live-test-body">
             <div className="row live-examples" aria-label="一键载入示例">
-              {samples.map((sample) => <button type="button" key={sample.id} className="accent-button"
+              {samples.map((sample) => <button type="button" key={sample.caseId} className="accent-button"
                 onClick={() => void chooseSample(sample)}>{sample.name}</button>)}
             </div>
             <div className="live-upload-grid">{imageFields.map(({ key, label, requirement }) =>

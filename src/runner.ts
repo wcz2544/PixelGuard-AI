@@ -48,7 +48,7 @@ interface MeituRealOptions extends BatchRunOptions {
 function selectLabCases(caseIds?: string[]) {
   const selected = caseIds === undefined ? labCases : allLabCases.filter(({ caseId }) => caseIds.includes(caseId));
   if (!selected.length || (caseIds && selected.length !== new Set(caseIds).size)) {
-    throw new Error('请指定有效的靶场用例编号 LAB-01 至 LAB-07。');
+    throw new Error('请指定有效的靶场用例编号：' + allLabCases.map(({ caseId }) => caseId).join('、') + '。');
   }
   return selected;
 }

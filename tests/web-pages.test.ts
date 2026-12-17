@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import type { Page, Request } from 'playwright';
 
-test('Pages 静态子路径下六张商品图可解码，Hash 深链接刷新无 404 或外部请求', { timeout: 60_000 }, async (t) => {
+test('Pages 静态子路径下 11 组卷帘图对可解码，Hash 深链接刷新无 404 或外部请求', { timeout: 60_000 }, async (t) => {
   const root = fileURLToPath(new URL('../dist/pages/', import.meta.url));
   const mount = '/PixelGuard-AI/';
   const index = join(root, 'index.html');
@@ -67,8 +67,23 @@ test('Pages 静态子路径下六张商品图可解码，Hash 深链接刷新无
     await page.getByRole('heading', { name: '质量概览' }).waitFor();
     const batch = page.getByRole('row').filter({ hasText: 'PG-DEMO-142' });
     await batch.getByRole('link', { name: '进入复核' }).click();
+    const current = page.locator('button[aria-current="true"]');
+    await current.filter({ hasText: 'LAB-10' }).waitFor();
+    const wipe = page.getByRole('button', { name: '卷帘对比', exact: true });
+    assert.equal(await wipe.getAttribute('aria-pressed'), 'true');
+    await page.getByRole('button', { name: '待复核', exact: true }).click();
+    await current.filter({ hasText: 'LAB-08' }).waitFor();
+    await page.getByRole('button', { name: '全部', exact: true }).click();
 
     for (const [caseId, input, output] of [
+      ['LAB-10', 'cream-mug-input.png', 'cream-mug-good.png'],
+      ['LAB-08', 'thermos-input.png', 'thermos-bad-color.png'],
+      ['LAB-12', 'headphone-input.png', 'headphone-bad.png'],
+      ['LAB-13', 'perfume-input.png', 'perfume-good.png'],
+      ['LAB-09', 'glass-cup-input.png', 'glass-cup-bad.png'],
+      ['LAB-14', 'sneaker-input.png', 'sneaker-bad-prompt.png'],
+      ['LAB-15', 'watch-input.png', 'watch-review-glare.png'],
+      ['LAB-11', 'teacup-input.png', 'teacup-bad-warp.png'],
       ['LAB-03', 'input.png', 'bad-anatomy.png'],
       ['LAB-06', 'skincare-input.png', 'skincare-bad-text.png'],
       ['LAB-07', 'hand-input.png', 'hand-bad-fingers.png'],
@@ -76,7 +91,7 @@ test('Pages 静态子路径下六张商品图可解码，Hash 深链接刷新无
       const button = page.getByRole('button', { name: new RegExp(caseId!) });
       await button.click();
       await button.and(page.locator('[aria-current="true"]')).waitFor();
-      await page.getByRole('button', { name: '卷帘对比', exact: true }).click();
+      assert.equal(await wipe.getAttribute('aria-pressed'), 'true');
       const slider = page.getByRole('slider', { name: '卷帘裁剪比例' });
       await slider.press('ArrowRight');
       const images = await page.locator('.comparison img').evaluateAll(async (nodes: HTMLImageElement[]) => {
@@ -84,6 +99,16 @@ test('Pages 静态子路径下六张商品图可解码，Hash 深链接刷新无
         return nodes.map(({ currentSrc, naturalWidth, naturalHeight }) => [new URL(currentSrc).pathname, naturalWidth, naturalHeight]);
       });
       assert.deepEqual(images.sort(), [input, output].map((file) => [mount + 'lab-assets/' + file, 512, 512]).sort());
+      if (caseId === 'LAB-10' || caseId === 'LAB-13') {
+        const [a, b] = await page.locator('.comparison img').evaluateAll((nodes: HTMLImageElement[]) => nodes.map((node) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 512;
+          const context = canvas.getContext('2d')!;
+          context.drawImage(node, 0, 0);
+          return Array.from(context.getImageData(188, 226, 125, 135).data);
+        }));
+        assert.deepEqual(a, b);
+      }
     }
     assert.match(new URL(page.url()).hash, /^#\/batches\/PG-DEMO-142\?run=PG-DEMO-142-LAB-07/);
     assert.equal((await page.reload())?.status(), 200);
@@ -91,6 +116,10 @@ test('Pages 静态子路径下六张商品图可解码，Hash 深链接刷新无
       .and(page.locator('[aria-current="true"]')).waitFor();
     await page.getByText('营销表现辅助评估（不改变五维画质判定） · 2/5', { exact: true }).click();
     await page.getByText('饮品标签尚可识别，变形的手部会分散对商品的注意力。', { exact: true }).waitFor();
+    await page.getByRole('link', { name: '用例与素材', exact: true }).click();
+    await page.getByRole('button', { name: /LAB-13.*琥珀玻璃香水瓶/ }).click();
+    await page.getByRole('dialog').getByRole('slider', { name: '卷帘裁剪比例' }).waitFor();
+    await page.keyboard.press('Escape');
 
     await page.getByRole('link', { name: '巡检控制台', exact: true }).click();
     for (const name of [/LAB-01/, /LAB-02/, /LAB-03/, /LAB-04/, /LAB-05/]) {
@@ -133,6 +162,14 @@ async function verifyLiveTest(page: Page, origin: string, mount: string) {
   assert.equal(await page.getByLabel('模型名称').inputValue(), 'qwen3.8-max');
 
   for (const [sample, phrase, input, output] of [
+    ['保温杯色彩与配件漂移', /FOREST 500ML/, 'thermos-input.png', 'thermos-bad-color.png'],
+    ['冰拿铁玻璃杯材质失真', /咖啡奶液分层/, 'glass-cup-input.png', 'glass-cup-bad.png'],
+    ['奶白金边马克杯高保真换景', /NORDIC 320ML/, 'cream-mug-input.png', 'cream-mug-good.png'],
+    ['青瓷带盖茶杯压扁穿模', /单颗杯盖顶珠/, 'teacup-input.png', 'teacup-bad-warp.png'],
+    ['无线头戴耳机对称损坏', /实体控制按键/, 'headphone-input.png', 'headphone-bad.png'],
+    ['琥珀玻璃香水瓶商业大片', /LUMIERE 50 mL/, 'perfume-input.png', 'perfume-good.png'],
+    ['复古运动鞋场景跑偏串色', /红色户外塑胶跑道/, 'sneaker-input.png', 'sneaker-bad-prompt.png'],
+    ['机械腕表表镜反光疑点', /12\/3\/6\/9/, 'watch-input.png', 'watch-review-glare.png'],
     ['红杯双柄变形', /单侧杯柄/, 'input.png', 'bad-anatomy.png'],
     ['护肤品中文乱码', /30 mL/, 'skincare-input.png', 'skincare-bad-text.png'],
     ['手持六指畸形', /330 mL/, 'hand-input.png', 'hand-bad-fingers.png'],

@@ -11,7 +11,7 @@ export function parseLabCaseIds(args: string[]): string[] | undefined {
   const [option, value] = args;
   const caseIds = value?.split(',').map((id) => id.trim());
   if (args.length !== 2 || option !== '--case' || !caseIds?.every((id) => allLabCases.some(({ caseId }) => caseId === id))) {
-    throw new Error('用法为 npm.cmd run demo 或 npm.cmd run lab，可加 -- --case LAB-06,LAB-07。');
+    throw new Error('用法为 npm.cmd run demo 或 npm.cmd run lab，可通过 -- --case 指定已注册用例，如 LAB-10,LAB-15。');
   }
   return caseIds;
 }

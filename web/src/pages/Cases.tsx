@@ -3,6 +3,7 @@ import { ArrowRight, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Target } from '../../../src/contracts.js';
 import { useData, useWorkspace } from '../api/workspace.js';
+import { Comparison } from '../components/comparison/Comparison.js';
 import { dateTime, Empty, executionLabels, Modal, Notice, Verdict } from '../components/ui.js';
 
 const targets = [
@@ -41,10 +42,10 @@ export function Cases() {
     </div>}
     {detail && <Modal title={detail.caseId + ' · ' + detail.name} drawer close={() => setSelected(undefined)}>
       <div className="row">{detail.tags.map((tag) => <span className="badge" key={tag}>{tag}</span>)}</div>
-      <div className="drawer-assets">
+      {detail.outputUrl && !detail.referenceUrl ? <Comparison key={detail.caseId} assets={detail} initialMode="wipe" /> : <div className="drawer-assets">
         <figure><img src={detail.inputUrl} alt="商品原图" /><figcaption>商品原图{detail.reserved ? '（占位）' : ''}</figcaption></figure>
         {detail.referenceUrl && <figure><img src={detail.referenceUrl} alt="参考场景图" /><figcaption>参考场景图</figcaption></figure>}
-      </div>
+      </div>}
       <h3>完整提示词</h3><p className="drawer-prompt">{detail.prompt}</p>
       <h3>核心检查点</h3><ul>{detail.checkpoints.map((point) => <li key={point}>{point}</li>)}</ul>
       <h3>故障注入</h3><p>{detail.fault ?? '按正常生成流程执行。'}</p>

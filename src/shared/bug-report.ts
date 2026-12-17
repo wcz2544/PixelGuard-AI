@@ -13,6 +13,13 @@ type BugReportRun = Partial<Pick<WebRunDetail, 'humanReview' | 'reviewOutdated'>
     Partial<Pick<PublicRunRecord, 'mode' | 'execution'>>;
 };
 
+export function reproductionCommand(mode: Mode, caseId: string): string {
+  const command = 'npm.cmd run ' + mode;
+  if (mode === 'demo' && labCases.some((item) => item.caseId === caseId)) return command;
+  const known = (mode === 'real' ? meituCases : allLabCases).some((item) => item.caseId === caseId);
+  return command + ' -- --case ' + (known ? caseId : '<用例编号>');
+}
+
 export function formatBugReport(batchId: string, run: BugReportRun): string {
   const { record: { caseId, mode, input, execution, judge, durationMs }, humanReview, reviewOutdated } = run;
   const field = (value: string) => publicText(value).replace(/[&<>]/g, (character) => (
@@ -20,7 +27,6 @@ export function formatBugReport(batchId: string, run: BugReportRun): string {
   )).replace(/[!`*_[\]\\|]/g, '\\$&').replace(/[\r\n]+/g, ' ');
   const title = !execution || execution.status === 'SUCCESS' ? judge.verdict : execution.status;
   const severity = title === 'BAD' ? 'P1' : title === 'PASS' ? 'Info' : 'P2';
-  const caseArgument = /^(LAB-0[1-7]|MT-0[1-3])$/.test(caseId) ? caseId : '<用例编号>';
   return [
     '# [' + severity + '] ' + field(caseId) + ' · ' + title, '',
     '- 严重等级 ' + severity, '- 批次 ' + field(batchId), '- 用例 ' + field(caseId),
@@ -46,8 +52,11 @@ export function formatBugReport(batchId: string, run: BugReportRun): string {
       [...(judge.model === 'PixelGuard 示例裁判'
         ? ['在在线互动工作台选择对应模式及用例。', '', '本地启动命令', '', '```powershell', 'npm.cmd run web:mock']
         : [...(mode === 'real' ? ['确认美图权益、登录态和模型用量后再执行。', ''] : []),
-          '```powershell', 'npm.cmd run ' + mode + (mode === 'demo' && !/^LAB-0[67]$/.test(caseId) ? '' : ' -- --case ' + caseArgument)]),
+          '```powershell', reproductionCommand(mode, caseId)]),
         '```']),
     '',
   ].join('\n');
 }
+import { allLabCases, labCases } from '../../cases/lab-cases.js';
+import { meituCases } from '../../cases/meitu-cases.js';
+import type { Mode } from '../contracts.js';

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { labAssetFiles } from '../cases/lab-cases.js';
+import { extendedReplay } from '../cases/extended-replay.js';
 
 const labDir = fileURLToPath(new URL('./', import.meta.url));
 const pngRoutes = labAssetFiles.map((file) => '/assets/' + file);
@@ -12,7 +13,10 @@ export async function startLabServer(): Promise<{ url: string; close: () => Prom
   // 固定路由只提供靶场文件，请求路径不参与本地文件寻址。
   const routes = new Map([
     ['/', {
-      body: await readFile(join(labDir, 'index.html')),
+      body: Buffer.from((await readFile(join(labDir, 'index.html'), 'utf8')).replace(
+        '/* SCENARIO_ASSETS */ {}',
+        JSON.stringify(Object.fromEntries(Object.entries(extendedReplay).map(([scenario, { file }]) => [scenario, '/assets/' + file]))),
+      )),
       contentType: 'text/html; charset=utf-8',
     }],
     ...await Promise.all(pngRoutes.map(async (route) => [route, {

@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
+import { extendedLabCases, labCases } from '../cases/lab-cases.js';
+import { startLabServer } from '../lab/server.js';
 import { createApp } from '../src/server/app.js';
 import { loadRunBatch } from '../src/storage/json-store.js';
 import { seedV1 } from './server-fixtures.js';
@@ -51,10 +53,13 @@ test('真实 Fastify、Chromium、巡检 SSE、卷帘对比与刷新后人工复
         const marketing = page.getByRole('switch', { name: /开启营销表现辅助评分/ });
         assert.equal(await marketing.isChecked(), false);
         await marketing.check();
-        for (const name of [/LAB-06/, /LAB-07/]) {
-          const caseOption = page.getByRole('checkbox', { name });
+        for (const { caseId } of extendedLabCases) {
+          const caseOption = page.getByRole('checkbox', { name: new RegExp(caseId) });
           assert.equal(await caseOption.isEnabled(), true);
           assert.equal(await caseOption.isChecked(), false);
+        }
+        for (const { caseId } of labCases) {
+          assert.equal(await page.getByRole('checkbox', { name: new RegExp(caseId) }).isChecked(), true);
         }
         await page.getByRole('button', { name: '开始巡检' }).click();
         const log = page.getByRole('log', { name: '实时运行日志' });
@@ -78,6 +83,7 @@ test('真实 Fastify、Chromium、巡检 SSE、卷帘对比与刷新后人工复
         await assessment.click();
         await page.getByText('多余杯柄和破损标贴影响购买判断。', { exact: true }).waitFor();
         const wipe = page.getByRole('button', { name: '卷帘对比', exact: true });
+        assert.equal(await wipe.getAttribute('aria-pressed'), 'true');
         await wipe.getByText('推荐').waitFor();
         assert.ok(await wipe.evaluate((button) => button.getBoundingClientRect().height) >= 54);
         assert.equal(await wipe.getAttribute('aria-describedby'), 'wipe-mode-help');
@@ -132,4 +138,30 @@ test('真实 Fastify、Chromium、巡检 SSE、卷帘对比与刷新后人工复
       } finally { await browser.close(); }
     } finally { await app.close(); }
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('靶场显式拒绝未知 scenario，并兼容旧 fault 入口', async (t) => {
+  const lab = await startLabServer();
+  t.after(lab.close);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  for (const scenario of ['', 'unknown', 'constructor', '__proto__']) {
+    await page.goto(lab.url + '/?fault=text_corruption&scenario=' + scenario);
+    assert.match(await page.getByRole('status').innerText(), /未知靶场场景/);
+    assert.equal(await page.getByRole('button', { name: '开始生成' }).isDisabled(), true);
+    assert.equal(await page.locator('#result-image').getAttribute('src'), null);
+  }
+  for (const query of ['fault=text_corruption', 'scenario=text_corruption']) {
+    await page.goto(lab.url + '/?' + query);
+    await page.locator('#product-upload').setInputFiles({
+      name: 'product.png', mimeType: 'image/png',
+      buffer: await readFile(new URL('../lab/assets/skincare-input.png', import.meta.url)),
+    });
+    await page.locator('#prompt-input').fill('保留商品标签。');
+    await page.getByRole('button', { name: '开始生成' }).click();
+    const result = page.getByRole('img', { name: '生成的商品图' });
+    await result.waitFor();
+    assert.equal(await result.getAttribute('src'), '/assets/skincare-bad-text.png');
+  }
 });

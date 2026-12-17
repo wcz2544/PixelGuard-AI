@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { extendedReplay } from '../cases/extended-replay.js';
+import { extendedLabCases } from '../cases/lab-cases.js';
 import { parseLabCaseIds } from '../src/cli.js';
 import { ReplayJudge } from '../src/judges/replay-judge.js';
 import { loadAssessments } from '../src/storage/assessment-store.js';
@@ -360,8 +362,9 @@ test('项目配置默认优先、显式环境隔离，扩展 Lab 巡检走本地
     assert.deepEqual(offline.models, {});
 
     const origin = await app.listen({ host: '127.0.0.1', port: 0 });
-    const caseIds = parseLabCaseIds(['--case', 'LAB-06,LAB-07'])!;
     for (const mode of ['lab', 'demo'] as const) {
+      const selected = mode === 'lab' ? extendedLabCases.slice(0, 2) : extendedLabCases;
+      const caseIds = parseLabCaseIds(['--case', selected.map(({ caseId }) => caseId).join(',')])!;
       const response = await fetch(origin + api + '/jobs', {
         method: 'POST',
         headers: { Origin: origin, 'X-PixelGuard-Token': health.sessionToken, 'Content-Type': 'application/json',
@@ -380,35 +383,37 @@ test('项目配置默认优先、显式环境隔离，扩展 Lab 巡检走本地
       assert.equal(batch.schemaVersion, '1.0.0');
       assert.deepEqual(batch.records.map(({ caseId }) => caseId), caseIds);
       const assessments = await loadAssessments(directory, batch);
-      const expected = [
-        ['skincare-input.png', 'skincare-bad-text.png', ['TEXT_ERROR', 'SUBJECT_DRIFT']],
-        ['hand-input.png', 'hand-bad-fingers.png', ['STRUCTURE_ERROR', 'VISUAL_ARTIFACT']],
-      ] as const;
       for (const [i, record] of batch.records.entries()) {
-        const [input, output, defects] = expected[i]!;
+        const { scenario, inputAssetFile: input, expectedVerdict } = selected[i]!;
+        const expected = extendedReplay[scenario];
         const sample = async (file: string) => readFile(join(source, 'lab', 'assets', file));
         const captured = await readFile(join(directory, record.output.image!.path));
         assert.deepEqual(await readFile(join(directory, record.input.imagePath!)), await sample(input));
-        assert.deepEqual(captured, await sample(output));
+        assert.deepEqual(captured, await sample(expected.file));
         for (const png of [captured, await sample(input)]) {
           assert.ok(png.length < 100_000);
           assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [512, 512]);
         }
-        assert.equal(record.judge.verdict, mode === 'lab' ? 'PASS' : 'BAD');
-        assert.equal(detail.records[i]?.marketing?.score, mode === 'lab' ? 1 : i + 1);
+        assert.equal(record.judge.verdict, mode === 'lab' ? 'PASS' : expectedVerdict);
+        assert.equal(detail.records[i]?.marketing?.score, mode === 'lab' ? 1 : expected.marketing.score);
         assert.deepEqual(detail.records[i]?.marketing, assessments.get(record.runId)?.marketing);
         assert.equal(assessments.get(record.runId)?.judgeRevision, 1);
         assert.equal('marketing' in record.judge, false);
 
         // Swap the bytes under the same filename. The judge must follow the content.
         if (mode === 'demo') {
-          assert.deepEqual(record.judge.defects.map(({ type }) => type), defects);
+          assert.deepEqual(record.judge.defects, expected.defects);
+          assert.deepEqual(record.judge.scores, expected.scores);
+          assert.equal(record.judge.summary, expected.summary);
+          assert.deepEqual(detail.records[i]?.marketing, expected.marketing);
+          const other = selected[(i + 1) % selected.length]!;
           const path = join(directory, 'images', record.caseId + '-probe.png');
-          await writeFile(path, await sample(i === 0 ? 'hand-bad-fingers.png' : 'skincare-bad-text.png'));
+          await writeFile(path, await sample(extendedReplay[other.scenario].file));
           const replay = new ReplayJudge(directory);
           const probe = { input: record.input, image: { ...record.output.image!, path: 'images/' + record.caseId + '-probe.png' } };
           const swapped = await replay.judge(probe);
-          assert.deepEqual(swapped.defects.map(({ type }) => type), expected[1 - i]![2]);
+          assert.equal(swapped.verdict, other.expectedVerdict);
+          assert.deepEqual(swapped.defects, extendedReplay[other.scenario].defects);
           assert.equal(swapped.marketing, undefined);
           await writeFile(path, await sample(input));
           assert.equal((await replay.judge(probe)).errorCode, 'UNKNOWN_REPLAY_SAMPLE');

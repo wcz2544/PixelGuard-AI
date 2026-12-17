@@ -10,7 +10,7 @@ import type {
 } from '../../../src/shared/web-contracts.js';
 import { formatBugReport, publicText } from '../../../src/shared/bug-report.js';
 import { isPending, summarizeRuns } from '../../../src/shared/metrics.js';
-import { caseFixtures, makeHistory, makeRun } from '../fixtures/mock-data.js';
+import { caseFixtures, fixedSample, makeHistory, makeRun, makeShowcaseRuns, showcaseBatchId } from '../fixtures/mock-data.js';
 
 const storageKey = 'pixelguard.web.mock.v1';
 const date = () => new Date().toISOString();
@@ -46,7 +46,23 @@ export class MockApiClient implements ApiClient {
       try {
         const parsed = z.array(BatchDetailSchema).safeParse(JSON.parse(stored));
         if (parsed.success) {
-          // 兼容浏览器里已保存的体验批次，仅替换旧版展示文案。
+          const showcase = parsed.data.find(({ batchId }) => batchId === showcaseBatchId);
+          let migrated = false;
+          if (showcase) {
+            const saved = new Map(showcase.records.map((run) => [run.record.runId, run]));
+            const ordered = makeShowcaseRuns(showcase.createdAt).map((run) => {
+              const previous = saved.get(run.record.runId);
+              saved.delete(run.record.runId);
+              return previous ?? run;
+            });
+            ordered.push(...saved.values());
+            migrated = ordered.some((run, index) => run !== showcase.records[index]);
+            if (migrated) {
+              showcase.records = ordered;
+              showcase.metrics = summarizeRuns(ordered).metrics;
+            }
+          }
+          // 兼容浏览器里已保存的体验批次的旧版展示文案。
           for (const { records } of parsed.data) {
             for (const { record: { judge, execution } } of records) {
               if (judge.model === 'PixelGuard Mock') judge.model = 'PixelGuard 示例裁判';
@@ -56,7 +72,9 @@ export class MockApiClient implements ApiClient {
             }
           }
           const savedIds = new Set(parsed.data.map(({ batchId }) => batchId));
-          return [...this.baseline.filter(({ batchId }) => !savedIds.has(batchId)), ...parsed.data];
+          if (migrated) this.write(parsed.data);
+          return [...this.baseline.filter(({ batchId }) => !savedIds.has(batchId)), ...parsed.data]
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         }
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
@@ -280,13 +298,15 @@ export class MockApiClient implements ApiClient {
       throw new MockError(422, 'NO_OUTPUT', '无成图记录无法重新评估');
     }
     const previous = run.record.judge.scores;
-    const scores = previous ? { ...previous, visual: previous.visual === 5 ? 4 : previous.visual + 1 } :
-      { adherence: 5, fidelity: 5, structure: 5, visual: 4, coherence: 5 };
+    const sample = fixedSample(run.record.caseId);
+    const scores = sample?.scores ?? (previous ? { ...previous, visual: previous.visual === 5 ? 4 : previous.visual + 1 } :
+      { adherence: 5, fidelity: 5, structure: 5, visual: 4, coherence: 5 });
     const verdict = computeVerdict(scores);
     run.record.judgeRevision++;
     run.record.judge = {
       ...run.record.judge, status: 'SUCCESS', scores, verdict,
-      summary: '重新评估已完成，已复核成图清晰度及现有缺陷证据。',
+      defects: sample?.defects ?? run.record.judge.defects,
+      summary: sample?.summary ?? '重新评估已完成，已复核成图清晰度及现有缺陷证据。',
     };
     run.effectiveVerdict = verdict;
     run.reviewOutdated = !!run.humanReview;
