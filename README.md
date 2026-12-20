@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/wcz2544/PixelGuard-AI/actions/workflows/ci.yml"><img src="https://github.com/wcz2544/PixelGuard-AI/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI 状态"></a>
   <a href="https://wcz2544.github.io/PixelGuard-AI/"><img src="https://img.shields.io/badge/Live%20Workbench-GitHub%20Pages-4f8bff?style=flat-square" alt="在线互动工作台"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-2b313d?style=flat-square" alt="MIT 许可证"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-2b313d?style=flat-square" alt="MITNC-1.0 许可证"></a>
 </p>
 
 <p align="center">
@@ -148,5 +148,5 @@ npm.cmd run web:build:pages
 ---
 
 <p align="center">
-  <a href="./SPEC.md">工程规格</a> · <a href="./docs/PROGRESS.md">里程碑进度</a> · <a href="./docs/DEMO_GUIDE.md">演示指南</a> · <a href="./LICENSE">MIT 许可证</a>
+  <a href="./SPEC.md">工程规格</a> · <a href="./docs/PROGRESS.md">里程碑进度</a> · <a href="./docs/DEMO_GUIDE.md">演示指南</a> · <a href="./LICENSE">MITNC-1.0 许可证</a>
 </p>

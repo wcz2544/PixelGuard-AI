@@ -73,10 +73,10 @@
             font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
             font-size="13">Fastify</text>
 
-      <rect x="366" y="0" width="122" height="32" rx="6" fill="#191c22" stroke="#2b313d" stroke-width="1"/>
-      <text x="427" y="21" text-anchor="middle" fill="#84b0ff"
+      <rect x="366" y="0" width="144" height="32" rx="6" fill="#191c22" stroke="#2b313d" stroke-width="1"/>
+      <text x="438" y="21" text-anchor="middle" fill="#84b0ff"
             font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
-            font-size="13">LIVE VLM · MIT</text>
+            font-size="13">LIVE VLM · MITNC</text>
     </g>
   </g>
 
