@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="104" viewBox="0 0 1200 104"
+     role="img" aria-labelledby="s1-title s1-desc">
+  <title id="s1-title">01 端到端巡检链路</title>
+  <desc id="s1-desc">章节标题：从巡检执行、捕获成图、五维裁判到交付复核的端到端流程。</desc>
+  <rect width="1200" height="104" rx="10" fill="#14171c"/>
+  <rect x="0.5" y="0.5" width="1199" height="103" rx="9.5" fill="none" stroke="#252b36" stroke-width="1"/>
+  <!-- Wipe motif bar -->
+  <rect x="0" y="22" width="4" height="60" rx="2" fill="#4f8bff"/>
+  <text x="36" y="42" fill="#84b0ff"
+        font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+        font-size="15" font-weight="600" letter-spacing="1.2">01 · PIPELINE</text>
+  <text x="36" y="80" fill="#edf0f5"
+        font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+        font-size="34" font-weight="700">端到端巡检链路</text>
+  <text x="1164" y="64" text-anchor="end" fill="#6e7787"
+        font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+        font-size="18">从页面操作到可复核的缺陷证据</text>
+</svg>

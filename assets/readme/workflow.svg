@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="252" viewBox="0 0 1200 252"
+     role="img" aria-labelledby="wf-title wf-desc">
+  <title id="wf-title">PixelGuard AI 四阶段巡检工作流</title>
+  <desc id="wf-desc">巡检执行、捕获成图、五维裁判、交付复核四个阶段串联组成自动化质量闭环。</desc>
+
+  <rect width="1200" height="252" rx="12" fill="#101216"/>
+  <rect x="0.5" y="0.5" width="1199" height="251" rx="11.5" fill="none" stroke="#252b36" stroke-width="1"/>
+
+  <!-- Step 1 -->
+  <g transform="translate(28, 32)">
+    <rect x="0" y="0" width="260" height="188" rx="8" fill="#191c22" stroke="#2b313d" stroke-width="1.2"/>
+    <rect x="0" y="0" width="260" height="4" rx="2" fill="#4f8bff"/>
+    <text x="22" y="42" fill="#84b0ff"
+          font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+          font-size="15" font-weight="700">STEP 01</text>
+    <text x="22" y="82" fill="#edf0f5"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="25" font-weight="700">巡检执行</text>
+    <text x="22" y="118" fill="#9aa4b4"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="17">Playwright 驱动流程</text>
+    <text x="22" y="144" fill="#9aa4b4"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="17">Midscene 布局漂移自愈</text>
+    <text x="22" y="172" fill="#6e7787"
+          font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+          font-size="13">LAB-02 self-healing</text>
+  </g>
+
+  <!-- Arrow 1 -->
+  <path d="M294,126 L316,126 M309,119 L317,126 L309,133"
+        fill="none" stroke="#4f8bff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 2 -->
+  <g transform="translate(322, 32)">
+    <rect x="0" y="0" width="260" height="188" rx="8" fill="#191c22" stroke="#2b313d" stroke-width="1.2"/>
+    <rect x="0" y="0" width="260" height="4" rx="2" fill="#4f8bff"/>
+    <text x="22" y="42" fill="#84b0ff"
+          font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+          font-size="15" font-weight="700">STEP 02</text>
+    <text x="22" y="82" fill="#edf0f5"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="25" font-weight="700">捕获成图</text>
+    <text x="22" y="118" fill="#9aa4b4"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="17">单次提交 · 零重复扣费</text>
+    <text x="22" y="144" fill="#9aa4b4"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="17">归档原图与干净 PNG</text>
+    <text x="22" y="172" fill="#6e7787"
+          font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+          font-size="13">MT-01 · 69.6s E2E</text>
+  </g>
+
+  <!-- Arrow 2 -->
+  <path d="M588,126 L610,126 M603,119 L611,126 L603,133"
+        fill="none" stroke="#4f8bff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 3 -->
+  <g transform="translate(616, 32)">
+    <rect x="0" y="0" width="260" height="188" rx="8" fill="#191c22" stroke="#2b313d" stroke-width="1.2"/>
+    <rect x="0" y="0" width="260" height="4" rx="2" fill="#ff8787"/>
+    <text x="22" y="42" fill="#ff8787"
+          font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+          font-size="15" font-weight="700">STEP 03</text>
+    <text x="22" y="82" fill="#edf0f5"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="25" font-weight="700">五维裁判</text>
+    <text x="22" y="118" fill="#9aa4b4"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="17">VLM 实时评分 1–5 分</text>
+    <text x="22" y="144" fill="#9aa4b4"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="17">输出结构化缺陷证据</text>
+    <text x="22" y="172" fill="#6e7787"
+          font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+          font-size="13">PASS / REVIEW / BAD</text>
+  </g>
+
+  <!-- Arrow 3 -->
+  <path d="M882,126 L904,126 M897,119 L905,126 L897,133"
+        fill="none" stroke="#4f8bff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 4 -->
+  <g transform="translate(910, 32)">
+    <rect x="0" y="0" width="262" height="188" rx="8" fill="#191c22" stroke="#2b313d" stroke-width="1.2"/>
+    <rect x="0" y="0" width="262" height="4" rx="2" fill="#4f8bff"/>
+    <text x="22" y="42" fill="#84b0ff"
+          font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+          font-size="15" font-weight="700">STEP 04</text>
+    <text x="22" y="82" fill="#edf0f5"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="25" font-weight="700">交付复核</text>
+    <text x="22" y="118" fill="#9aa4b4"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="17">卷帘对比与离线看板</text>
+    <text x="22" y="144" fill="#9aa4b4"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="17">一键复制标准 Bug 单</text>
+    <text x="22" y="172" fill="#6e7787"
+          font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+          font-size="13">runs/&lt;batchId&gt;/index.html</text>
+  </g>
+</svg>

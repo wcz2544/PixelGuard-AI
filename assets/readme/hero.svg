@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="360" viewBox="0 0 1200 360"
+     role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">PixelGuard AI</title>
+  <desc id="hero-desc">AI 商品图自动化巡检与多模态五维质量裁判工作台，支持卷帘对比、视觉自愈定位与现场 BYOK 实时评测。</desc>
+
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#101216"/>
+      <stop offset="65%" stop-color="#141820"/>
+      <stop offset="100%" stop-color="#111621"/>
+    </linearGradient>
+    <linearGradient id="cobalt-glow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4f8bff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#4f8bff" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="radar-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4f8bff" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#4f8bff" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="wipe-after" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e2430"/>
+      <stop offset="100%" stop-color="#161b24"/>
+    </linearGradient>
+    <clipPath id="card-clip">
+      <rect x="0" y="0" width="440" height="272" rx="10"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect width="1200" height="360" rx="14" fill="url(#bg-grad)"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="358.5" rx="13.25" fill="none" stroke="#262c38" stroke-width="1.5"/>
+
+  <!-- Subtle architectural top cobalt hairline -->
+  <rect x="56" y="0" width="220" height="3" rx="1.5" fill="#4f8bff"/>
+
+  <!-- LEFT: Title Block -->
+  <g id="title-block" transform="translate(56, 52)">
+    <!-- Eyebrow Pill -->
+    <rect x="0" y="0" width="276" height="30" rx="5" fill="#192233" stroke="#2d446e" stroke-width="1"/>
+    <circle cx="15" cy="15" r="4" fill="#4f8bff"/>
+    <text x="27" y="20" fill="#84b0ff"
+          font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+          font-size="13" font-weight="600" letter-spacing="0.8">VISUAL QA WORKBENCH · V2.0</text>
+
+    <!-- Project Title -->
+    <text x="0" y="96" fill="#edf0f5"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="56" font-weight="750" letter-spacing="-1.2">PixelGuard AI</text>
+
+    <!-- Value Proposition (2 concise lines) -->
+    <text x="0" y="142" fill="#c7d0de"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="22" font-weight="500">AI 商品图自动化巡检与五维多模态裁判</text>
+    <text x="0" y="176" fill="#9aa4b4"
+          font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+          font-size="18" font-weight="400">拦截错色、畸形与标签损坏 · 卷帘对比 · 视觉自愈定位</text>
+
+    <!-- Metadata / Stack Row -->
+    <g transform="translate(0, 218)">
+      <rect x="0" y="0" width="128" height="32" rx="6" fill="#191c22" stroke="#2b313d" stroke-width="1"/>
+      <text x="64" y="21" text-anchor="middle" fill="#cbd5e1"
+            font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+            font-size="13">Playwright</text>
+
+      <rect x="138" y="0" width="112" height="32" rx="6" fill="#191c22" stroke="#2b313d" stroke-width="1"/>
+      <text x="194" y="21" text-anchor="middle" fill="#cbd5e1"
+            font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+            font-size="13">Midscene</text>
+
+      <rect x="260" y="0" width="96" height="32" rx="6" fill="#191c22" stroke="#2b313d" stroke-width="1"/>
+      <text x="308" y="21" text-anchor="middle" fill="#cbd5e1"
+            font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+            font-size="13">Fastify</text>
+
+      <rect x="366" y="0" width="122" height="32" rx="6" fill="#191c22" stroke="#2b313d" stroke-width="1"/>
+      <text x="427" y="21" text-anchor="middle" fill="#84b0ff"
+            font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+            font-size="13">LIVE VLM · MIT</text>
+    </g>
+  </g>
+
+  <!-- RIGHT: Native Visual Proof Motif (Wipe Inspection Frame + 5D Radar) -->
+  <g id="inspection-panel" transform="translate(704, 44)">
+    <g clip-path="url(#card-clip)">
+      <!-- Panel base -->
+      <rect x="0" y="0" width="440" height="272" fill="#141820"/>
+      <!-- Left half of wipe frame -->
+      <rect x="0" y="0" width="220" height="272" fill="#191d26"/>
+      <!-- Right half of wipe frame -->
+      <rect x="220" y="0" width="220" height="272" fill="url(#wipe-after)"/>
+
+      <!-- Subtle pixel grid lines on right half (inspection stage cue) -->
+      <g stroke="#ffffff" stroke-opacity="0.035" stroke-width="1">
+        <line x1="256" y1="0" x2="256" y2="272"/>
+        <line x1="292" y1="0" x2="292" y2="272"/>
+        <line x1="328" y1="0" x2="328" y2="272"/>
+        <line x1="364" y1="0" x2="364" y2="272"/>
+        <line x1="400" y1="0" x2="400" y2="272"/>
+        <line x1="220" y1="54" x2="440" y2="54"/>
+        <line x1="220" y1="108" x2="440" y2="108"/>
+        <line x1="220" y1="162" x2="440" y2="162"/>
+        <line x1="220" y1="216" x2="440" y2="216"/>
+      </g>
+
+      <!-- Top Header Bar inside inspection frame -->
+      <rect x="0" y="0" width="440" height="36" fill="#11141a"/>
+      <line x1="0" y1="36" x2="440" y2="36" stroke="#262c38" stroke-width="1"/>
+      <text x="16" y="23" fill="#9aa4b4"
+            font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+            font-size="12" font-weight="600">PG-DEMO-142 · 5D JUDGE</text>
+      <rect x="366" y="9" width="58" height="19" rx="4" fill="#1b2d4d" stroke="#365da6" stroke-width="1"/>
+      <text x="395" y="22.5" text-anchor="middle" fill="#84b0ff"
+            font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+            font-size="11" font-weight="700">PASS</text>
+
+      <!-- 5-Dimension Radar Chart centered around (220, 149) -->
+      <g transform="translate(220, 151)">
+        <!-- Outer pentagon (5/5) r=74 -->
+        <polygon points="0,-74 70.4,-22.9 43.5,59.9 -43.5,59.9 -70.4,-22.9"
+                 fill="none" stroke="#323a4a" stroke-width="1.2"/>
+        <!-- Inner pentagon (3/5) r=44 -->
+        <polygon points="0,-44 41.8,-13.6 25.9,35.6 -25.9,35.6 -41.8,-13.6"
+                 fill="none" stroke="#272e3b" stroke-width="1" stroke-dasharray="3,3"/>
+        <!-- Axes -->
+        <g stroke="#2a3140" stroke-width="1">
+          <line x1="0" y1="0" x2="0" y2="-74"/>
+          <line x1="0" y1="0" x2="70.4" y2="-22.9"/>
+          <line x1="0" y1="0" x2="43.5" y2="59.9"/>
+          <line x1="0" y1="0" x2="-43.5" y2="59.9"/>
+          <line x1="0" y1="0" x2="-70.4" y2="-22.9"/>
+        </g>
+        <!-- Active Score Polygon (PASS profile) -->
+        <polygon points="0,-68 62,-20 38,53 -34,47 -64,-21"
+                 fill="url(#radar-grad)" stroke="#4f8bff" stroke-width="2.2" stroke-linejoin="round"/>
+        <!-- Data vertices -->
+        <circle cx="0" cy="-68" r="3.8" fill="#84b0ff"/>
+        <circle cx="62" cy="-20" r="3.8" fill="#84b0ff"/>
+        <circle cx="38" cy="53" r="3.8" fill="#84b0ff"/>
+        <circle cx="-34" cy="47" r="3.8" fill="#84b0ff"/>
+        <circle cx="-64" cy="-21" r="3.8" fill="#84b0ff"/>
+      </g>
+
+      <!-- Dimension Labels (large enough at 900px) -->
+      <text x="220" y="64" text-anchor="middle" fill="#cbd5e1"
+            font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+            font-size="14" font-weight="600">提示遵循</text>
+      <text x="304" y="132" text-anchor="start" fill="#cbd5e1"
+            font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+            font-size="14" font-weight="600">主体保真</text>
+      <text x="274" y="226" text-anchor="start" fill="#cbd5e1"
+            font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+            font-size="14" font-weight="600">结构合理</text>
+      <text x="166" y="226" text-anchor="end" fill="#cbd5e1"
+            font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+            font-size="14" font-weight="600">视觉质量</text>
+      <text x="136" y="132" text-anchor="end" fill="#cbd5e1"
+            font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif"
+            font-size="14" font-weight="600">场景协调</text>
+
+      <!-- Signature Vertical Wipe-Comparison Handle -->
+      <line x1="220" y1="36" x2="220" y2="238" stroke="#4f8bff" stroke-width="1.5" stroke-opacity="0.72"/>
+      <g transform="translate(220, 151)">
+        <circle cx="0" cy="0" r="11" fill="#101216" stroke="#4f8bff" stroke-width="1.8"/>
+        <path d="M-4,-3 L-7,0 L-4,3 M4,-3 L7,0 L4,3" fill="none" stroke="#84b0ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+
+      <!-- Bottom Verdict Strip -->
+      <rect x="0" y="238" width="440" height="34" fill="#11141a"/>
+      <line x1="0" y1="238" x2="440" y2="238" stroke="#262c38" stroke-width="1"/>
+      <circle cx="24" cy="255" r="4" fill="#4f8bff"/>
+      <text x="34" y="260" fill="#cbd5e1"
+            font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+            font-size="12">PASS ≥ 4</text>
+      <circle cx="136" cy="255" r="4" fill="#6e7b91"/>
+      <text x="146" y="260" fill="#9aa4b4"
+            font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+            font-size="12">REVIEW = 3</text>
+      <circle cx="268" cy="255" r="4" fill="#ff8787"/>
+      <text x="278" y="260" fill="#ff8787"
+            font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+            font-size="12">BAD ≤ 2</text>
+      <text x="424" y="260" text-anchor="end" fill="#6e7787"
+            font-family="'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,ui-monospace,monospace"
+            font-size="11">min(5D)</text>
+    </g>
+
+    <!-- Crisp panel border -->
+    <rect x="0.5" y="0.5" width="439" height="271" rx="10" fill="none" stroke="#2c3444" stroke-width="1.2"/>
+  </g>
+</svg>
