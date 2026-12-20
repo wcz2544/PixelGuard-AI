@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Activity, ArrowRight, CircleAlert, ClipboardList, Plus, ScanLine, Sparkles } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Plus, ScanLine } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { OverviewQuery } from '../../../src/shared/web-contracts.js';
 import { useData, useWorkspace } from '../api/workspace.js';
 import { DefectChart, RadarChart, TrendChart } from '../components/charts.js';
-import { dateTime, Empty, ModeBadge, Notice, percent } from '../components/ui.js';
+import { dateTime, Empty, ModeBadge, Notice, percent, SelectField, shortDate } from '../components/ui.js';
 
 export function Overview() {
   const { api, version } = useWorkspace();
@@ -14,58 +14,91 @@ export function Overview() {
   const query = 'range=' + range + (mode ? '&mode=' + mode : '') + '&';
   const metrics = data?.metrics;
   const stats = metrics ? [
-    { title: '巡检用例数', value: metrics.totalCases, detail: data.trend.length + ' 个批次 · 按执行次数计', icon: ScanLine, tone: 'blue' },
-    { title: '生成成功率', value: percent(metrics.executionSuccessRate), detail: metrics.executionSuccessCount + ' / ' + metrics.totalCases + ' 次执行', icon: Activity, tone: 'green' },
-    { title: '画质坏例率', value: percent(metrics.badRate), detail: metrics.badCount + ' / ' + metrics.judgedCount + ' 次有效 AI 裁判', icon: CircleAlert, tone: 'red' },
-    { title: '待人工复核', value: metrics.pendingCount, detail: '待确认坏例、疑点及过期复核', icon: ClipboardList, tone: 'amber' },
+    { title: '巡检用例数', value: metrics.totalCases, detail: data.trend.length + ' 个批次 · 按执行次数计' },
+    { title: '生成成功率', value: percent(metrics.executionSuccessRate), detail: metrics.executionSuccessCount + ' / ' + metrics.totalCases + ' 次执行' },
+    { title: '画质坏例率', value: percent(metrics.badRate), detail: metrics.badCount + ' / ' + metrics.judgedCount + ' 次有效 AI 裁判', dangerDot: true },
+    { title: '待人工复核', value: metrics.pendingCount, detail: '含坏例、疑点及待重新确认的记录', href: '/batches?' + query + 'status=pending' },
   ] : [];
+
   return <>
     <div className="page-heading">
-      <div><h1>质量概览</h1><p>查看商品图的生成表现、五维评分和待处理复核。</p></div>
+      <h1>质量概览</h1>
       <div className="row">
-        <Link className="button" to="/console"><Plus size={17} />新建巡检</Link>
-        <Link className="button primary" to="/live-test"><Sparkles size={17} />现场实测</Link>
+        <Link className="button" to="/console"><Plus size={16} strokeWidth={1.5} aria-hidden="true" />新建巡检</Link>
+        <Link className="button primary" to="/live-test"><ScanLine size={16} strokeWidth={1.5} aria-hidden="true" />现场实测</Link>
       </div>
     </div>
     <div className="filter-bar">
-      <label>时间范围 <select value={range} onChange={(event) => setRange(event.target.value as typeof range)}>
+      <label><span className="filter-name">时间范围</span><SelectField value={range} onChange={(event) => setRange(event.target.value as typeof range)}>
         <option value="7d">最近 7 天</option><option value="30d">最近 30 天</option><option value="all">全部</option>
-      </select></label>
-      <label>巡检模式 <select value={mode ?? ''} onChange={(event) => setMode((event.target.value || undefined) as typeof mode)}>
+      </SelectField></label>
+      <label><span className="filter-name">巡检模式</span><SelectField value={mode ?? ''} onChange={(event) => setMode((event.target.value || undefined) as typeof mode)}>
         <option value="">全部</option><option value="demo">Demo</option><option value="lab">Lab</option><option value="real">Real</option>
-      </select></label>
-      <span className="muted">{api.resetDemoData ? '内置样本回放 · 试用巡检与复核流程' : '标准靶场回放 · 靶场实时评测 · 美图实机巡检'}</span>
+      </SelectField></label>
+      {api.resetDemoData && <span className="muted">各模式均为样本回放</span>}
     </div>
     {error ? <Notice error>{error}</Notice> : !data ? <Empty>正在加载巡检指标</Empty> : <>
-      <div className="kpi-grid">{stats.map(({ title, value, detail, icon: Icon, tone }) => {
-        const content = <><span className="kpi-label">{title}<span className={'stat-icon ' + tone}><Icon size={17} /></span></span>
-          <strong className="kpi-value">{value}</strong><span className="muted kpi-detail">{detail}</span></>;
-        return tone === 'amber' ? <Link key={title} className="panel kpi kpi-link" to={'/batches?' + query + 'status=pending'}>{content}</Link> :
-          <article className="panel kpi" key={title}>{content}</article>;
+      <div className="kpi-grid">{stats.map(({ title, value, detail, dangerDot, href }) => {
+        const content = <>
+          <span className="kpi-label">
+            {dangerDot && <span className="status-dot dot-danger" aria-hidden="true" />}
+            <span>{title}</span>
+            {href && <ArrowUpRight className="kpi-arrow" size={14} strokeWidth={1.5} aria-hidden="true" />}
+          </span>
+          <strong className="kpi-value">{value}</strong>
+          <span className="muted kpi-detail">{detail}</span>
+        </>;
+        return href
+          ? <Link key={title} className="panel kpi kpi-link" to={href}>{content}</Link>
+          : <article className="panel kpi" key={title}>{content}</article>;
       })}</div>
       <div className="overview-grid">
-        <section className="panel chart-panel">
-          <header className="section-head"><h2>质量趋势</h2><div className="legend"><span className="blue">生成成功率</span><span className="red">画质坏例率</span></div></header>
+        <section className="panel chart-panel span-8">
+          <header className="section-head">
+            <h2>质量趋势</h2>
+            <div className="legend">
+              <span className="legend-item"><span className="legend-line-solid" aria-hidden="true" />生成成功率</span>
+              <span className="legend-item"><span className="legend-line-dashed" aria-hidden="true" />画质坏例率</span>
+            </div>
+          </header>
           <TrendChart points={data.trend} />
         </section>
-        <section className="panel chart-panel">
+        <section className="panel chart-panel span-4">
           <header className="section-head"><h2>五维质量均分</h2><span className="muted">满分 5</span></header>
           <RadarChart values={data.averages} />
         </section>
       </div>
       <div className="overview-grid bottom-grid">
-        <section className="panel chart-panel"><header className="section-head"><h2>缺陷类型分布</h2><span className="muted">出现次数</span></header>
+        <section className="panel chart-panel span-5">
+          <header className="section-head"><h2>缺陷类型分布</h2><span className="muted">出现次数</span></header>
           <DefectChart defects={data.defects} search={query} />
         </section>
-        <section className="panel table-panel">
-          <header className="section-head"><h2>最近巡检批次</h2><Link className="text-link" to="/batches">全部批次 <ArrowRight size={14} /></Link></header>
-          {data.recentBatches.length === 0 ? <Empty>当前筛选下暂无批次</Empty> : <div className="table-scroll">
-            <table><thead><tr><th>批次号</th><th>模式</th><th>时间</th><th>生成成功率</th><th>坏例率</th><th>待复核</th><th>操作</th></tr></thead>
-              <tbody>{data.recentBatches.map(({ batchId, mode, createdAt, metrics }) => <tr key={batchId}>
-                <td className="mono">{batchId}</td><td><ModeBadge mode={mode} /></td><td>{dateTime(createdAt)}</td>
-                <td>{percent(metrics.executionSuccessRate)}</td><td>{percent(metrics.badRate)}</td><td>{metrics.pendingCount}</td>
-                <td><Link className="text-link" to={'/batches/' + batchId}>进入复核</Link></td>
-              </tr>)}</tbody></table>
+        <section className="panel table-panel span-7">
+          <header className="section-head"><h2>最近巡检批次</h2><Link className="text-link" to="/batches">全部批次 <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" /></Link></header>
+          {data.recentBatches.length === 0 ? <Empty>当前筛选下暂无批次</Empty> : <div className="table-wrap">
+            <table className="recent-table">
+              <thead><tr>
+                <th className="col-batch">批次号</th>
+                <th className="col-hide-sm">模式</th>
+                <th className="col-hide-sm">时间</th>
+                <th className="num-col col-rate">生成成功率</th>
+                <th className="num-col col-bad">坏例率</th>
+                <th className="num-col col-pending">待复核</th>
+                <th className="col-action">操作</th>
+              </tr></thead>
+              <tbody>{data.recentBatches.map(({ batchId, mode: rowMode, createdAt, metrics: rowMetrics }) => <tr key={batchId}>
+                <td>
+                  <span className="mono">{batchId}</span>
+                  <span className="cell-mobile-meta"><ModeBadge mode={rowMode} /><span>{shortDate(createdAt)}</span></span>
+                </td>
+                <td className="col-hide-sm"><ModeBadge mode={rowMode} /></td>
+                <td className="col-hide-sm muted mono">{dateTime(createdAt)}</td>
+                <td className="num-col">{percent(rowMetrics.executionSuccessRate)}</td>
+                <td className="num-col">{percent(rowMetrics.badRate)}</td>
+                <td className="num-col">{rowMetrics.pendingCount}</td>
+                <td className="col-action"><Link className="text-link" to={'/batches/' + batchId}>进入复核</Link></td>
+              </tr>)}</tbody>
+            </table>
           </div>}
         </section>
       </div>

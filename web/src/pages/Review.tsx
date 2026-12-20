@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ChevronRight, ClipboardCopy, Film, RefreshCw, RotateCcw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronRight, CirclePlay, ClipboardCopy, RefreshCw, RotateCcw } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   BatchQuerySchema, type BatchDetail, type HumanReview, type WebRunDetail,
@@ -10,7 +10,7 @@ import { useData, useWorkspace } from '../api/workspace.js';
 import { Assessment } from '../components/Assessment.js';
 import { copyMarkdown } from '../components/clipboard.js';
 import { Comparison } from '../components/comparison/Comparison.js';
-import { dateTime, Empty, executionLabels, Modal, ModeBadge, Notice, Verdict } from '../components/ui.js';
+import { dateTime, Empty, executionLabels, Modal, ModeBadge, Notice, SelectField, Verdict } from '../components/ui.js';
 
 const filters = [
   { key: 'all', label: '全部' }, { key: 'bad', label: '画质坏例' }, { key: 'pending', label: '待复核' },
@@ -36,7 +36,7 @@ function ReviewForm({ run, save, busy }: {
     <form className="assessment-body" onSubmit={(event) => { event.preventDefault(); save(decision, note); }}>
       <dl className="review-dl"><div><dt>AI 原始判定</dt><dd><Verdict value={run.record.judge.verdict} /></dd></div>
         <div><dt>人工复核结论</dt><dd>{run.humanReview ? reviewLabels[run.humanReview.decision] : '未提交'}
-          {run.reviewOutdated && <span className="badge verdict-review">需要重新确认</span>}</dd></div></dl>
+          {run.reviewOutdated && <span className="badge badge-pending">需要重新确认</span>}</dd></div></dl>
       <div className="decision-buttons" role="group" aria-label="选择人工复核结论">
         <button type="button" className="decision-bad" aria-pressed={decision === 'CONFIRMED_BAD'} disabled={!hasOutput}
           onClick={() => setDecision('CONFIRMED_BAD')}>确认坏例</button>
@@ -44,14 +44,13 @@ function ReviewForm({ run, save, busy }: {
           onClick={() => setDecision('OVERRIDDEN_PASS')}>AI 误判，改为通过</button>
         <button type="button" aria-pressed={decision === 'PENDING'} onClick={() => setDecision('PENDING')}>重置待复核</button>
       </div>
-      {!hasOutput && <p className="muted">本次执行无成图，可保存执行备注或单条重跑。</p>}
-      <label className="note-field">复核备注<textarea maxLength={2000} rows={3} value={note} placeholder="记录可复现的质量问题或复核依据"
+      {!hasOutput && <p className="muted">无生成图，可保存备注或单条重跑。</p>}
+      <label className="note-field">复核备注<textarea maxLength={2000} rows={3} value={note} placeholder="填写问题描述或复核依据"
         onChange={(event) => setNote(event.target.value)} /></label>
-      <button type="submit" className="primary" disabled={busy}><Check size={16} />保存复核</button>
+      <button type="submit" className="primary" disabled={busy}><Check size={16} strokeWidth={1.5} aria-hidden="true" />保存复核</button>
     </form>
   </section>;
 }
-
 
 export function Review() {
   const { batchId } = useParams();
@@ -143,20 +142,21 @@ export function Review() {
   }
 
   return <>
-    <div className="page-heading"><div><h1>批次与复核</h1><p>对比原图与生成图，核查 AI 缺陷证据并记录复核结论。</p></div>
-      <Link className="button" to="/console">前往巡检控制台 <ChevronRight size={15} /></Link>
+    <div className="page-heading">
+      <h1>批次与复核</h1>
+      <Link className="button" to="/console">前往巡检控制台 <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" /></Link>
     </div>
     <div className="filter-bar review-toolbar">
-      <label>历史批次 <select value={chosenId ?? ''} onChange={(event) => patchSearch({ run: null }, event.target.value)}>
+      <label><span className="filter-name">历史批次</span><SelectField value={chosenId ?? ''} onChange={(event) => patchSearch({ run: null }, event.target.value)}>
         {!batches?.some((item) => item.batchId === chosenId) && <option value={chosenId ?? ''}>{chosenId ?? '暂无批次'}</option>}
         {batches?.map((item) => <option value={item.batchId} key={item.batchId}>{item.batchId} · {item.mode.toUpperCase()} · {dateTime(item.createdAt)}</option>)}
-      </select></label>
+      </SelectField></label>
       {batch && <ModeBadge mode={batch.mode} />}
-      {batch?.sourceBatchId && <Link to={'/batches/' + batch.sourceBatchId} className="text-link">来源 {batch.sourceBatchId}</Link>}
+      {batch?.sourceBatchId && <Link to={'/batches/' + batch.sourceBatchId} className="text-link mono">来源 {batch.sourceBatchId}</Link>}
       <div className="row review-shortcuts">
-        <button disabled={index < 1} onClick={() => { const run = visible[index - 1]; if (run) choose(run); }}><ArrowLeft size={15} />上一条</button>
-        <button disabled={index + 1 >= visible.length} onClick={() => { const run = visible[index + 1]; if (run) choose(run); }}>下一条<ArrowRight size={15} /></button>
-        <button className="accent-button" disabled={!pending && !nextBatch} onClick={goPending}>下一条待复核 <ChevronRight size={15} /></button>
+        <button type="button" disabled={index < 1} onClick={() => { const run = visible[index - 1]; if (run) choose(run); }}><ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />上一条</button>
+        <button type="button" disabled={index + 1 >= visible.length} onClick={() => { const run = visible[index + 1]; if (run) choose(run); }}>下一条<ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" /></button>
+        <button type="button" className="accent-button" disabled={!pending && !nextBatch} onClick={goPending}>下一条待复核 <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" /></button>
       </div>
     </div>
     {(listError || batchError) && <Notice error>{listError ?? batchError}</Notice>}
@@ -164,12 +164,12 @@ export function Review() {
       <aside className="panel review-list">
         <header className="section-head"><h2>用例记录</h2><span className="mono muted">{visible.length} / {batch?.records.length ?? 0}</span></header>
         <div className="review-filters">
-          <div className="chips" aria-label="用例状态">{filters.map(({ key, label }) => <button key={key} aria-pressed={filter === key}
+          <div className="chips" aria-label="用例状态">{filters.map(({ key, label }) => <button type="button" key={key} aria-pressed={filter === key}
             onClick={() => patchSearch({ status: key === 'all' ? null : key, run: null }, batch?.batchId)}>{label}</button>)}</div>
-          <label className="defect-filter">缺陷类型 <select value={defect ?? ''} onChange={(event) => patchSearch({ defect: event.target.value || null, run: null }, batch?.batchId)}>
+          <label className="defect-filter"><span>缺陷类型</span><SelectField value={defect ?? ''} onChange={(event) => patchSearch({ defect: event.target.value || null, run: null }, batch?.batchId)}>
             <option value="">全部缺陷</option>{Object.entries(defectLabels).map(([code, label]) => <option value={code} key={code}>{label}</option>)}
-          </select></label>
-          {(mode || range) && <button className="subtle" onClick={() => patchSearch({ mode: null, range: null })}>清除概览范围</button>}
+          </SelectField></label>
+          {(mode || range) && <button type="button" className="subtle" onClick={() => patchSearch({ mode: null, range: null })}>清除概览范围</button>}
         </div>
         <RunList visible={visible} activeRunId={activeRunId} choose={choose} />
       </aside>
@@ -190,40 +190,40 @@ export function Review() {
               })} />
           </div>
           <div className="panel action-bar">
-            <button disabled={busy} onClick={() => void perform(async (run) => copyReport(await api.getBugReport(run.record.runId)))}>
-              <ClipboardCopy size={16} />复制标准 Bug 单</button>
+            <button type="button" disabled={busy} onClick={() => void perform(async (run) => copyReport(await api.getBugReport(run.record.runId)))}>
+              <ClipboardCopy size={16} strokeWidth={1.5} aria-hidden="true" />复制标准 Bug 单</button>
             {!api.resetDemoData && selected.replayUrl ?
-              <a className="button" href={selected.replayUrl} target="_blank" rel="noopener noreferrer"><Film size={16} />查看 Midscene 视觉回放</a> :
-              <button disabled={!selected.replaySteps?.length && !selected.replayUrl} onClick={() => setReplay(activeRunId)}>
-                <Film size={16} />查看 Midscene 视觉回放</button>}
-            <button disabled={busy || !selected.assets.outputUrl}
+              <a className="button" href={selected.replayUrl} target="_blank" rel="noopener noreferrer"><CirclePlay size={16} strokeWidth={1.5} aria-hidden="true" />查看 Midscene 视觉回放</a> :
+              <button type="button" disabled={!selected.replaySteps?.length && !selected.replayUrl} onClick={() => setReplay(activeRunId)}>
+                <CirclePlay size={16} strokeWidth={1.5} aria-hidden="true" />查看 Midscene 视觉回放</button>}
+            <button type="button" disabled={busy || !selected.assets.outputUrl}
               title={api.resetDemoData || selected.record.mode === 'demo' ? '复评现有成图' : '实时复评现有成图，消耗模型额度'}
               onClick={() => void perform(async (run) => {
-              const updated = await api.rejudgeCase({
-                runId: run.record.runId, judgeRevision: run.record.judgeRevision,
-                judgeMode: run.record.mode === 'demo' ? 'replay' : 'live',
-              });
-              refresh();
-              return updated.reviewOutdated ? '裁判结果已更新，请重新确认' : '已重新评估现有成图';
-            })}><RefreshCw size={16} />单条重新评估</button>
-            <button className="accent-button" disabled={busy || jobIsActive(job)} onClick={() => void perform(async (run, currentBatch) => {
+                const updated = await api.rejudgeCase({
+                  runId: run.record.runId, judgeRevision: run.record.judgeRevision,
+                  judgeMode: run.record.mode === 'demo' ? 'replay' : 'live',
+                });
+                refresh();
+                return updated.reviewOutdated ? '裁判结果已更新，请重新确认' : '已重新评估现有成图';
+              })}><RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />单条重新评估</button>
+            <button type="button" className="accent-button" disabled={busy || jobIsActive(job)} onClick={() => void perform(async (run, currentBatch) => {
               follow(await api.retryCase({ batchId: currentBatch.batchId, runId: run.record.runId }));
               navigate('/console?case=' + run.record.caseId + '&mode=' + run.record.mode);
               return '已发起单条重跑';
-            })}><RotateCcw size={16} />单条重跑</button>
+            })}><RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" />单条重跑</button>
           </div>
-        </> : <section className="panel"><Empty>{batch ? '当前批次没有符合筛选的用例。' : '选择一个巡检批次开始复核。'}</Empty></section>}
+        </> : <section className="panel"><Empty>{batch ? '当前批次无匹配记录。' : '请选择巡检批次。'}</Empty></section>}
       </div>
     </div>
     {bug && <Modal title="标准 Bug 单 Markdown" close={() => setBug(undefined)}>
-      <p role="status">{bug.copied ? '已复制 ✓' : '剪贴板写入不可用，选中文本后可手动复制。'}</p>
+      <p role="status">{bug.copied ? '已复制 ✓' : '无法写入剪贴板，请手动复制。'}</p>
       <textarea readOnly rows={16} className="bug-preview" aria-label="Bug 单 Markdown" value={bug.markdown} onFocus={(event) => event.currentTarget.select()} />
     </Modal>}
     {replay && replay === activeRunId && selected && <Modal title="Midscene 视觉回放" drawer close={() => setReplay(undefined)}>
       {selected.replaySteps?.length ? <>
-        <p className="muted">视觉定位轨迹 · {selected.record.caseId}</p>
+        <p className="muted">{api.resetDemoData ? '示例回放' : '视觉定位轨迹'} · {selected.record.caseId}</p>
         <ol className="replay-steps">{selected.replaySteps.map(({ elapsedMs, action, detail, state }) =>
-          <li key={elapsedMs}><time className="mono">+{elapsedMs} ms</time><strong>{action}</strong>
+          <li key={elapsedMs}><time className="mono muted">+{elapsedMs} ms</time><strong>{action}</strong>
             <span className={'badge replay-' + state}>{state === 'miss' ? '未命中' : state === 'recover' ? '视觉恢复' : '完成'}</span>
             <p>{detail}</p></li>)}</ol>
       </> : selected.replayUrl && <a className="text-link" href={selected.replayUrl} target="_blank" rel="noreferrer">打开视觉回放</a>}
@@ -238,13 +238,15 @@ function RunList({ visible, activeRunId, choose }: { visible: WebRunDetail[]; ac
   return <ul className="review-items">{visible.map((run) => {
     const { record, humanReview } = run;
     const name = cases?.find((item) => item.caseId === record.caseId)?.name;
-    return <li key={record.runId}><button aria-current={activeRunId === record.runId ? 'true' : undefined} onClick={() => choose(run)}>
+    const pending = isPending(run);
+    return <li key={record.runId}><button type="button" aria-current={activeRunId === record.runId ? 'true' : undefined} onClick={() => choose(run)}>
       <span className="review-item-title"><b className="mono">{record.caseId}</b><span>{name}</span></span>
       <span className="review-badges">
-        <span className={'badge' + (record.execution.status === 'SUCCESS' ? '' : ' verdict-review')}>{executionLabels[record.execution.status]}</span>
+        <span className={'badge ' + (record.execution.status === 'SUCCESS' ? 'exec-normal' : 'exec-abnormal')}>{executionLabels[record.execution.status]}</span>
         <Verdict value={record.judge.verdict} />
-        {isPending(run) ? <span className="badge verdict-review">待复核</span> :
-          humanReview && <span className="badge">{humanReview.decision === 'PENDING' ? '已备注' : '已复核'}</span>}
+        {pending
+          ? (record.judge.verdict !== 'REVIEW' && <span className="badge badge-pending">待复核</span>)
+          : humanReview && <span className="badge">{humanReview.decision === 'PENDING' ? '已备注' : '已复核'}</span>}
       </span>
     </button></li>;
   })}</ul>;

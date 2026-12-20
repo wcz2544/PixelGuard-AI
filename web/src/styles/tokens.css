@@ -1,0 +1,100 @@
+:root {
+  color-scheme: dark;
+
+  /* 间距与尺寸 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --sidebar-width: 208px;
+  --top-height: 56px;
+  --mobile-nav-height: 52px;
+  --content-max: 1488px;
+
+  /* 排版（零外部字体请求） */
+  --font-sans: Inter, "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", ui-monospace, monospace;
+
+  /* 动效 */
+  --duration-fast: 100ms;
+  --duration-normal: 160ms;
+  --duration-overlay: 200ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+
+  /* 深色冷灰中性基底 + 单一钴蓝主色 + 克制异常红 */
+  --canvas: #101216;
+  --sidebar: #14171c;
+  --topbar-scrolled: rgb(16 18 22 / 88%);
+  --surface: #191c22;
+  --surface-2: #22262e;
+  --surface-hover: #292e37;
+  --code-bg: #12151a;
+  --text: #edf0f5;
+  --muted: #9aa4b4;
+  --muted-subtle: #6e7787;
+  --line: rgb(255 255 255 / 7%);
+  --line-strong: rgb(255 255 255 / 14%);
+  --control-line: rgb(255 255 255 / 12%);
+  --accent: #4f8bff;
+  --accent-text: #84b0ff;
+  --accent-solid: #2862de;
+  --accent-solid-hover: #2153c2;
+  --accent-soft: rgb(79 139 255 / 14%);
+  --radar-fill: rgb(79 139 255 / 12%);
+  --score-mid: #6e7b91;
+  --danger: #ff8787;
+  --danger-soft: rgb(255 135 135 / 12%);
+  --focus: #8bb5ff;
+  --shadow-card: none;
+  --shadow-overlay: 0 16px 40px rgb(0 0 0 / 45%);
+  --card-highlight: inset 0 1px 0 rgb(255 255 255 / 6%);
+  --backdrop-bg: rgb(7 9 13 / 68%);
+  --image-stage-bg: #dfe5ec;
+  --image-grid-line: rgb(15 23 42 / 6%);
+  --image-border: rgb(255 255 255 / 10%);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --canvas: #f3f5f8;
+  --sidebar: #f8f9fb;
+  --topbar-scrolled: rgb(243 245 248 / 88%);
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --surface-hover: #e5eaf1;
+  --code-bg: #f6f8fb;
+  --text: #181d25;
+  --muted: #586477;
+  --muted-subtle: #828e9f;
+  --line: rgb(15 23 42 / 7%);
+  --line-strong: rgb(15 23 42 / 14%);
+  --control-line: rgb(15 23 42 / 14%);
+  --accent: #215bd8;
+  --accent-text: #215bd8;
+  --accent-solid: #215bd8;
+  --accent-solid-hover: #1a4bb6;
+  --accent-soft: rgb(33 91 216 / 9%);
+  --radar-fill: rgb(33 91 216 / 9%);
+  --score-mid: #7a889d;
+  --danger: #b42335;
+  --danger-soft: rgb(180 35 53 / 9%);
+  --focus: #215bd8;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 5%), 0 1px 1px rgb(15 23 42 / 3%);
+  --shadow-overlay: 0 16px 40px rgb(15 23 42 / 14%);
+  --card-highlight: inset 0 1px 0 rgb(255 255 255 / 90%);
+  --backdrop-bg: rgb(15 23 42 / 40%);
+  --image-stage-bg: #eef2f6;
+  --image-grid-line: rgb(15 23 42 / 6%);
+  --image-border: rgb(15 23 42 / 10%);
+}

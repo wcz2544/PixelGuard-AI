@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, SelectHTMLAttributes } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { Mode, QualityVerdict } from '../../../src/contracts.js';
 import type { PublicRunRecord } from '../../../src/shared/web-contracts.js';
 
@@ -23,6 +24,13 @@ export function ModeBadge({ mode }: { mode: Mode }) {
 
 export function Verdict({ value }: { value: QualityVerdict }) {
   return <span className={'badge verdict-' + value.toLowerCase()}>{verdictLabels[value]}</span>;
+}
+
+export function SelectField({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <span className={className ? 'select-wrap ' + className : 'select-wrap'}>
+    <select {...props}>{children}</select>
+    <ChevronDown className="select-chevron" size={14} strokeWidth={1.5} aria-hidden="true" />
+  </span>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {

@@ -79,22 +79,22 @@ export function Comparison({ assets, execution, initialMode = 'side' }: {
 
   function zoomControls() {
     return <div className="row comparison-tools"><div className="segmented" aria-label="同步缩放">
-      {[100, 150, 200].map((value) => <button key={value} aria-pressed={zoom === value} onClick={() => changeZoom(value)}>{value}%</button>)}
+      {[100, 150, 200].map((value) => <button key={value} type="button" aria-pressed={zoom === value} onClick={() => changeZoom(value)}>{value}%</button>)}
     </div><small className="muted">拖拽平移 · 双击复位</small>
-      {!lightbox && <button className="subtle" onClick={() => setLightbox(true)}><Maximize2 size={15} />全屏灯箱</button>}
+      {!lightbox && <button type="button" className="subtle" onClick={() => setLightbox(true)}><Maximize2 size={14} strokeWidth={1.5} aria-hidden="true" />全屏灯箱</button>}
     </div>;
   }
 
   return <section className="panel comparison">
     <header className="section-head"><h2>成图对比</h2></header>
     {outputUrl && <div className="comparison-modes" role="group" aria-label="成图对比模式">
-      {modes.map(({ id, label, icon: Icon }) => <button key={id} aria-pressed={mode === id} aria-label={label}
+      {modes.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={mode === id} aria-label={label}
         aria-describedby={id === 'wipe' ? 'wipe-mode-help' : undefined} disabled={id === 'wipe' && !inputUrl}
         className={id === 'wipe' ? 'comparison-mode-wipe' : undefined} onClick={() => setMode(id)}>
-        <Icon size={22} aria-hidden="true" />
+        <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
         <span><strong>{label}</strong>{id === 'wipe' && <>
           <span className="badge comparison-recommended">推荐</span>
-          <small id="wipe-mode-help">左右拖动一眼对比商品变形</small>
+          <small id="wipe-mode-help">左右拖动，对比原图与生成图</small>
         </>}</span>
       </button>)}
     </div>}
@@ -107,7 +107,7 @@ export function Comparison({ assets, execution, initialMode = 'side' }: {
       {outputUrl && mode === 'side' && renderFigures()}
       {outputUrl && mode === 'wipe' && inputUrl && <>
         <div className="row comparison-tools"><span className="muted">商品原图 / 生成图</span>
-          <div className="segmented">{[0, 50, 100].map((value) => <button key={value} onClick={() => setWipe(value)}>{value}%</button>)}</div>
+          <div className="segmented">{[0, 50, 100].map((value) => <button key={value} type="button" onClick={() => setWipe(value)}>{value}%</button>)}</div>
         </div>
         <div className="image-stage wipe-stage" role="slider" tabIndex={0} aria-label="卷帘裁剪比例" aria-valuemin={0} aria-valuemax={100} aria-valuenow={wipe}
           onKeyDown={nudge} onPointerDown={(event) => {
@@ -119,7 +119,7 @@ export function Comparison({ assets, execution, initialMode = 'side' }: {
           <div className="wipe-layer" style={{ clipPath: 'inset(0 ' + (100 - wipe) + '% 0 0)' }}>
             <img src={inputUrl} alt="商品原图" draggable={false} />
           </div>
-          <div className="wipe-line" style={{ left: wipe + '%' }}><span>‹ ›</span></div>
+          <div className="wipe-line" style={{ left: wipe + '%' }}><span aria-hidden="true">‹ ›</span></div>
         </div>
       </>}
       {outputUrl && mode === 'zoom' && <>{zoomControls()}{renderFigures(true)}</>}
